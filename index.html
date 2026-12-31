@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101719">
+  <meta name="description" content="數據偵探社｜與華一起破解 2035 數據之城案件，無縫掌握 iPAS AI 中級 L21＋L22 考點。">
+  <title>數據偵探社｜與華一起破案與備考</title>
+  <link rel="stylesheet" href="./play.css">
+</head>
+<body>
+  <header class="topbar">
+    <button type="button" class="brand-wrap brand-btn" id="btn-home" aria-label="回偵探社全貌">
+      <span class="mark" aria-hidden="true">◇</span>
+      <div>
+        <div class="brand">數據偵探社</div>
+        <div class="brand-sub" id="top-chapter">2035 數據之城 · L21＋L22</div>
+      </div>
+    </button>
+    <div class="top-tools">
+      <button type="button" class="tool-btn" id="btn-hua">華</button>
+      <button type="button" class="tool-btn" id="btn-map">全貌地圖</button>
+      <a class="tool-btn live-link" id="live-return" href="/">原站</a>
+    </div>
+  </header>
+
+  <main id="app" class="app" aria-live="polite"></main>
+
+  <nav class="bottom-bar" id="bottom-bar" aria-label="主要模式"></nav>
+
+  <dialog id="drawer" class="drawer">
+    <div class="drawer-head">
+      <h2 id="drawer-title">全貌地圖</h2>
+      <button type="button" class="tool-btn" id="drawer-close">關閉</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </dialog>
+
+  <dialog id="photo-modal" class="photo-modal">
+    <div class="drawer-head">
+      <h2 id="photo-title">華</h2>
+      <button type="button" class="tool-btn" id="photo-close">返回</button>
+    </div>
+    <img id="photo-img" alt="華">
+  </dialog>
+
+  <script src="./pages-config.js" defer></script>
+  <script src="./study-bank.js" defer></script>
+  <script src="./story-v11.js" defer></script>
+</body>
+</html>
