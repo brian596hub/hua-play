@@ -22,6 +22,13 @@
     }
   };
 
+  const VIDEOS = {
+    arrival: ASSET_BASE + 'video/arrival.mp4',
+    case: ASSET_BASE + 'video/case.mp4',
+    lesson: ASSET_BASE + 'video/lesson.mp4',
+    private: ASSET_BASE + 'video/private.mp4'
+  };
+
   const PHOTO_POS = {
     formal: {
       arrival: '48% 18%',
@@ -232,7 +239,8 @@
       pendingMilestone: null, // milestone.at waiting to be shown
       case1Step: 0,
       case1Done: false,
-      case1Answered: {} // stepId -> choiceIdx
+      case1Answered: {}, // stepId -> choiceIdx
+      motion: true
     };
   }
 
@@ -593,6 +601,12 @@
     $('drawer-title').textContent = '華的陪伴設定與共同回憶';
     $('drawer-body').innerHTML = `
       <div class="card">
+        <h2>華的動態影片（6 秒無縫循環）</h2>
+        <div class="choice-list">
+          <button type="button" class="choice-btn ${state.motion ? 'picked' : ''}" data-act="toggle-motion">${state.motion ? '✓ 動態影片：開（6 秒循環動作）' : '動態影片：關（目前為靜態照片）'}</button>
+        </div>
+      </div>
+      <div class="card">
         <h2>華的造型（全部使用已核准原站素材）</h2>
         <div class="choice-list">
           ${Object.entries(OUTFITS).map(([k, o]) => `
@@ -619,6 +633,10 @@
     const view = state.tab === 'sprint' ? renderSprint() : state.tab === 'case1' ? renderCase1() : renderHome();
     const photoUrl = getPhoto(view.photo);
     const photoPos = getPhotoPos(view.photo);
+    const videoUrl = state.motion && VIDEOS[view.photo] ? VIDEOS[view.photo] : null;
+    const mediaHtml = videoUrl
+      ? `<video class="stage-photo" src="${videoUrl}" poster="${photoUrl}" autoplay muted loop playsinline preload="auto" style="--photo-pos:${photoPos}" data-act="photo:${photoUrl}"></video>`
+      : `<img class="stage-photo" src="${photoUrl}" alt="${esc(view.speaker)}" style="--photo-pos:${photoPos}" data-act="photo:${photoUrl}">`;
 
     $('top-chapter').textContent = state.tab === 'sprint'
       ? `無縫連刷 · 已攻克 ${totalMastered()}/${BANK.totalPoints}`
@@ -630,7 +648,7 @@
       <div class="shell ${state.focusRead ? 'focus-read' : ''}">
         <aside class="stage-col" aria-label="華與目前場景">
           <div class="stage-photo-wrap">
-            <img class="stage-photo" src="${photoUrl}" alt="${esc(view.speaker)}" style="--photo-pos:${photoPos}" data-act="photo:${photoUrl}">
+            ${mediaHtml}
             <div class="stage-actions">
               <button type="button" data-act="toggle-focus">${state.focusRead ? '展開華' : '專注題目'}</button>
               <button type="button" data-act="photo:${photoUrl}">全畫面看華</button>
@@ -663,6 +681,7 @@
     if (cmd === 'set-filter') { startSprint(a); return; }
     if (cmd === 'go-case1') { state.tab = 'case1'; state.pendingMilestone = null; saveState(); render(); scrollTop(); return; }
     if (cmd === 'toggle-focus') { state.focusRead = !state.focusRead; saveState(); render(); return; }
+    if (cmd === 'toggle-motion') { state.motion = !state.motion; saveState(); openHuaDrawer(); render(); return; }
     if (cmd === 'outfit') { state.outfit = a; saveState(); openHuaDrawer(); render(); return; }
     if (cmd === 'photo') { $('photo-img').src = btn.dataset.act.slice(6); $('photo-modal').showModal(); return; }
 
