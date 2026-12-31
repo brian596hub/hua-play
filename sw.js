@@ -1,11 +1,10 @@
-const CACHE_NAME = 'hua-play-2e61a07e';
+const CACHE_NAME = 'hua-play-aa462fe2';
 const CORE_ASSETS = [
   './',
   './index.html',
   './play.css',
   './pages-config.js',
-  './study-bank.js',
-  './play-labs.js',
+  './study-meta.js',
   './story-v11.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
