@@ -4,38 +4,41 @@
   const ASSET_BASE = window.PLAY_ASSET_BASE || '/';
   const IS_STANDALONE = !!window.PLAY_STANDALONE;
   const BANK = window.STUDY_BANK || { districts: [], topics: [], items: [], totalPoints: 202 };
+  const MODS = window.PLAY_MODULES || { LABS: [], renderLabOutput: () => '', EXTRA_CASES: [] };
+
+  const DAY_MS = 86400000;
 
   // 26 distinct Hua photos (shirtless / sheer shirt / romantic life scenes first)
   const GALLERY = [
-    { id: 'g01', label: '健身後微汗', file: 'gallery/g01.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g02', label: '清晨半透白襯衫', file: 'gallery/g02.webp', pos: '50% 16%', mood: 'arrival' },
-    { id: 'g03', label: '深夜沙發近距離', file: 'gallery/g03.webp', pos: '50% 18%', mood: 'private' },
-    { id: 'g04', label: '洗完澡擦頭髮', file: 'gallery/g04.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g05', label: '陽台夜景開襟襯衫', file: 'gallery/g05.webp', pos: '50% 16%', mood: 'case' },
-    { id: 'g06', label: '週末床邊晨光', file: 'gallery/g06.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g07', label: '河岸黃昏伸手', file: 'gallery/g07.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g08', label: '雨夜微濕襯衫', file: 'gallery/g08.webp', pos: '50% 16%', mood: 'case' },
-    { id: 'g17', label: '裸上身做蛋餅', file: 'gallery/g17.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g18', label: '深夜桌燈陪讀', file: 'gallery/g18.webp', pos: '50% 16%', mood: 'lesson' },
-    { id: 'g19', label: '海邊半透白紗襯衫', file: 'gallery/g19.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g20', label: '晨光伸展身材線條', file: 'gallery/g20.webp', pos: '50% 16%', mood: 'arrival' },
-    { id: 'g21', label: '燭光微醺半透襯衫', file: 'gallery/g21.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g22', label: '雨天窗邊閱讀', file: 'gallery/g22.webp', pos: '50% 16%', mood: 'lesson' },
-    { id: 'g09', label: '沙發遞熱咖啡', file: 'gallery/g09.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g10', label: '雨夜偵探社裸上身', file: 'gallery/g10.webp', pos: '52% 16%', mood: 'case' },
-    { id: 'g11', label: '陽光白板教學', file: 'gallery/g11.webp', pos: '31% 16%', mood: 'lesson' },
-    { id: 'g12', label: '雨夜燭光客廳', file: 'gallery/g12.webp', pos: '50% 18%', mood: 'private' },
-    { id: 'g13', label: '全身精壯短褲', file: 'gallery/g13.webp', pos: '50% 14%', mood: 'private' },
-    { id: 'g14', label: '偵探社報到直式', file: 'gallery/g14.webp', pos: '50% 16%', mood: 'arrival' },
-    { id: 'g15', label: '並肩查案直式', file: 'gallery/g15.webp', pos: '50% 16%', mood: 'case' },
-    { id: 'g16', label: '咖啡邀約直式', file: 'gallery/g16.webp', pos: '50% 16%', mood: 'private' },
-    { id: 'g23', label: '偵探社方形寫真', file: 'gallery/g23.webp', pos: '50% 16%', mood: 'arrival' },
-    { id: 'g24', label: '查案專注寫真', file: 'gallery/g24.webp', pos: '50% 16%', mood: 'case' },
-    { id: 'g25', label: '面對面教學寫真', file: 'gallery/g25.webp', pos: '42% 16%', mood: 'lesson' },
-    { id: 'g26', label: '暖光咖啡寫真', file: 'gallery/g26.webp', pos: '50% 16%', mood: 'private' }
+    { id: 'g01', label: '健身後微汗', file: 'gallery/g01.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g02', label: '清晨半透白襯衫', file: 'gallery/g02.webp', pos: '50% 14%', mood: 'arrival' },
+    { id: 'g03', label: '深夜沙發近距離', file: 'gallery/g03.webp', pos: '50% 16%', mood: 'private' },
+    { id: 'g04', label: '洗完澡擦頭髮', file: 'gallery/g04.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g05', label: '陽台夜景開襟襯衫', file: 'gallery/g05.webp', pos: '50% 14%', mood: 'case' },
+    { id: 'g06', label: '週末床邊晨光', file: 'gallery/g06.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g07', label: '河岸黃昏伸手', file: 'gallery/g07.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g08', label: '雨夜微濕襯衫', file: 'gallery/g08.webp', pos: '50% 14%', mood: 'case' },
+    { id: 'g17', label: '裸上身做蛋餅', file: 'gallery/g17.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g18', label: '深夜桌燈陪讀', file: 'gallery/g18.webp', pos: '50% 14%', mood: 'lesson' },
+    { id: 'g19', label: '海邊半透白紗襯衫', file: 'gallery/g19.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g20', label: '晨光伸展身材線條', file: 'gallery/g20.webp', pos: '50% 14%', mood: 'arrival' },
+    { id: 'g21', label: '燭光微醺半透襯衫', file: 'gallery/g21.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g22', label: '雨天窗邊閱讀', file: 'gallery/g22.webp', pos: '50% 14%', mood: 'lesson' },
+    { id: 'g09', label: '沙發遞熱咖啡', file: 'gallery/g09.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g10', label: '雨夜偵探社裸上身', file: 'gallery/g10.webp', pos: '52% 14%', mood: 'case' },
+    { id: 'g11', label: '陽光白板教學', file: 'gallery/g11.webp', pos: '31% 14%', mood: 'lesson' },
+    { id: 'g12', label: '雨夜燭光客廳', file: 'gallery/g12.webp', pos: '50% 16%', mood: 'private' },
+    { id: 'g13', label: '全身精壯短褲', file: 'gallery/g13.webp', pos: '50% 12%', mood: 'private' },
+    { id: 'g14', label: '偵探社報到直式', file: 'gallery/g14.webp', pos: '50% 14%', mood: 'arrival' },
+    { id: 'g15', label: '並肩查案直式', file: 'gallery/g15.webp', pos: '50% 14%', mood: 'case' },
+    { id: 'g16', label: '咖啡邀約直式', file: 'gallery/g16.webp', pos: '50% 14%', mood: 'private' },
+    { id: 'g23', label: '偵探社方形寫真', file: 'gallery/g23.webp', pos: '50% 14%', mood: 'arrival' },
+    { id: 'g24', label: '查案專注寫真', file: 'gallery/g24.webp', pos: '50% 14%', mood: 'case' },
+    { id: 'g25', label: '面對面教學寫真', file: 'gallery/g25.webp', pos: '42% 14%', mood: 'lesson' },
+    { id: 'g26', label: '暖光咖啡寫真', file: 'gallery/g26.webp', pos: '50% 14%', mood: 'private' }
   ];
 
-  // One-shot 6s videos (no awkward boomerang loop! Plays once smoothly on celebration or manual tap)
+  // One-shot 6s videos (plays once on celebration or manual tap; respects data-saver mode)
   const VIDEOS = {
     arrival: ASSET_BASE + 'video/arrival.mp4',
     case: ASSET_BASE + 'video/case.mp4',
@@ -43,8 +46,19 @@
     private: ASSET_BASE + 'video/private.mp4'
   };
 
+  // Compact offline Hua voice lines (Taiwanese Mandarin male voice via Furedo-TTS-1-Nano)
+  const VOICES = {
+    hello: ASSET_BASE + 'voice/hello.mp3',
+    morning: ASSET_BASE + 'voice/morning.mp3',
+    evening: ASSET_BASE + 'voice/evening.mp3',
+    right1: ASSET_BASE + 'voice/right1.mp3',
+    right2: ASSET_BASE + 'voice/right2.mp3',
+    wrong: ASSET_BASE + 'voice/wrong.mp3',
+    streak: ASSET_BASE + 'voice/streak.mp3',
+    milestone: ASSET_BASE + 'voice/milestone.mp3'
+  };
+
   // 40 full story & slow-burn romance milestones (5 -> 200 questions, every 5 questions!)
-  // Covers all 6 main cases + 8 romance stages from Story Bible V0.18
   const MILESTONES = [
     { at: 5, stage: '初次相遇 · 第一案', title: '小會議室裡的兩杯茶', pic: 'g02', text: '「整間辦公室都在等下班，只有你停下來問那份 99% 到底安不安全。」華把溫熱的茶推到你手邊，笑意比剛剛深了點，「連破 5 題了——果然找你當搭檔是對的。」', choices: [{ label: '「跟你一起查案比單看課本有趣多了。」', reply: '華靠過來一點：「那我得多留一張專屬座位給你，不准跑掉。」' }, { label: '「趁手感正好，再多練幾題。」', reply: '華笑著點頭：「我喜歡你認真起來的樣子。走，繼續。」' }] },
     { at: 10, stage: '初次相遇 · 第一案', title: '社區服務站林小姐的來電', pic: 'g10', text: '林小姐來電說有居民的轉職補助遭漏報交易消耗。華掛斷電話看著你：「模型漏掉 1%，對報告只是小數點，對那個人卻是人生下一步的機會。你現在練的每一題，都在幫我們守住這種人。」', choices: [{ label: '「我會把這些指標搞懂，不再被漂亮數字騙。」', reply: '華輕輕碰了下你的肩：「有你在，這些數字騙不了人。」' }, { label: '「先記下人工覆核待辦，繼續追查。」', reply: '華替你把便條貼上證據牆：「好，我的專業搭檔。」' }] },
@@ -88,40 +102,18 @@
     { at: 200, stage: '穩定相伴 · 全破紀念', title: '★ 200 題大圓滿：下一段旅程', pic: 'g19', text: '你已經實戰完成 200 題了！華在海風與陽光裡把一張空白車票遞給你：「iPAS 只是我們一起走過的第一段大旅程。考完之後——想去日本旅行、想一起學日文、還是想開展新的人生，我都陪你。」', choices: [{ label: '「好，下一站我們一起去日本、一起學日文！」', reply: '華緊緊牽住你的手，笑得像盛夏陽光：「說定了。這輩子我都當你的專屬搭檔。」' }, { label: '「繼續刷完剩下的變式題，目標滿分過關！」', reply: '華大笑著靠過來：「好，陪你刷到你滿意為止！」' }] }
   ];
 
-  // Fast-paced Case 1 (No fake choices! Step 1: 1-screen briefing -> Step 2: real evidence immediately)
+  // Fast-paced Case 1 (preserved for backward compatibility)
   const CASE1_STEPS = [
     {
-      id: 'brief',
-      eyebrow: '序章速覽 · 第 1 步（看懂全貌）',
-      title: '一份「99% 正確」的危險報告',
-      pic: 'g02',
-      video: 'arrival',
+      id: 'brief', eyebrow: '序章速覽 · 第 1 步（看懂全貌）', title: '一份「99% 正確」的危險報告', pic: 'g02', video: 'arrival',
       huaLine: '「整間辦公室都在等下班，只有你停下來問那份 99% 到底安不安全。走，我們直接看原始資料。」',
-      body: `
-        <div class="card">
-          <p><b>2035 年，數據之城。</b>你在企業負責 AI 專案整合，星期五傍晚收到一份「曙光計畫金融審核模組」報告——封面寫著<b>「準確率 99%，建議明天全面上線」</b>，備註卻藏著一句「試行期間仍有異常交易未被攔截」。</p>
-          <p>你提出追查後，遇見受市府委託的獨立調查員<b>華</b>。你們調閱了原始 1,000 筆測試資料，華邀請你成為偵探社搭檔，一起用 <b>iPAS L22（分類評估）＋ L21（風險治理）</b>拆穿這份報告。</p>
-        </div>
-        <div class="evidence-box"><b>本案 3 大實戰目標（約 3–5 分鐘）</b>1. 拆穿 99% 準確率陷阱（Accuracy vs Recall）<br>2. 用 2×2 混淆矩陣揪出缺失的誤報數（FP / Precision）<br>3. 提出安全上線方案（暫緩 / 影子測試 / 人工覆核與回滾）</div>
-      `,
+      body: `<div class="card"><p><b>2035 年，數據之城。</b>你在企業負責 AI 專案整合，星期五傍晚收到一份「曙光計畫金融審核模組」報告——封面寫著<b>「準確率 99%，建議明天全面上線」</b>，備註卻藏著一句「試行期間仍有異常交易未被攔截」。</p><p>你提出追查後，遇見受市府委託的獨立調查員<b>華</b>。你們調閱了原始 1,000 筆測試資料，華邀請你成為偵探社搭檔，一起用 <b>iPAS L22（分類評估）＋ L21（風險治理）</b>拆穿這份報告。</p></div><div class="evidence-box"><b>本案 3 大實戰目標（約 3–5 分鐘）</b>1. 拆穿 99% 準確率陷阱（Accuracy vs Recall）<br>2. 用 2×2 混淆矩陣揪出缺失的誤報數（FP / Precision）<br>3. 提出安全上線方案（暫緩 / 影子測試 / 人工覆核與回滾）</div>`,
       nextLabel: '第 2 步：直接打開第一份原始證據 →'
     },
     {
-      id: 'ev1',
-      eyebrow: '第一案 · 證據 1 / 3（L22402 分類模型評估）',
-      title: '99% 的真相：原模型原始測試表',
-      pic: 'g10',
-      video: 'case',
+      id: 'ev1', eyebrow: '第一案 · 證據 1 / 3（L22402 分類模型評估）', title: '99% 的真相：原模型原始測試表', pic: 'g10', video: 'case',
       huaLine: '「異常只占 1%，就算把全部交易都閉著眼睛判正常，準確率也有 99%。你看這張表。」',
-      table: `
-        <table class="data-table">
-          <thead><tr><th>真實狀況</th><th class="num">筆數</th><th class="num">模型判正常</th><th class="num">模型判異常</th></tr></thead>
-          <tbody>
-            <tr><td>正常交易</td><td class="num">990</td><td class="num">990</td><td class="num">0</td></tr>
-            <tr><td><b>異常交易</b></td><td class="num"><b>10</b></td><td class="num"><b>10（全漏！）</b></td><td class="num"><b>0</b></td></tr>
-          </tbody>
-        </table>
-      `,
+      table: `<table class="data-table"><thead><tr><th>真實狀況</th><th class="num">筆數</th><th class="num">模型判正常</th><th class="num">模型判異常</th></tr></thead><tbody><tr><td>正常交易</td><td class="num">990</td><td class="num">990</td><td class="num">0</td></tr><tr><td><b>異常交易</b></td><td class="num"><b>10</b></td><td class="num"><b>10（全漏！）</b></td><td class="num"><b>0</b></td></tr></tbody></table>`,
       ask: '根據這張 1,000 筆原始測試表，下列哪個結論才站得住腳？',
       options: [
         '準確率高達 99%，足以證明模型能安全攔截異常交易',
@@ -130,25 +122,13 @@
       ],
       correct: 1,
       why: 'Accuracy = 990÷1,000 = 99%，但異常 Recall = 0÷10 = 0%。類別極度不平衡時，只看整體準確率是考場最大陷阱！',
-      evidenceNote: '證據一已入檔：原模型準確率 99%、異常召回率 0%，無法證明安全。',
+      evidenceNote: '第一案證據一：原模型準確率 99%、異常召回率 0%，無法證明安全。',
       nextLabel: '打開第二份證據：替代模型摘要 →'
     },
     {
-      id: 'ev2',
-      eyebrow: '第一案 · 證據 2 / 3（L22402 混淆矩陣與精確率）',
-      title: '抓到 2 筆，夠嗎？少了關鍵一格',
-      pic: 'g11',
-      video: 'lesson',
+      id: 'ev2', eyebrow: '第一案 · 證據 2 / 3（L22402 混淆矩陣與精確率）', title: '抓到 2 筆，夠嗎？少了關鍵一格', pic: 'g11', video: 'lesson',
       huaLine: '「社區林小姐剛打來說，有居民的轉職補助被異常交易消耗了。我們得看清楚替代模型到底改善多少、還缺什麼數字。」',
-      table: `
-        <table class="data-table">
-          <thead><tr><th>項目</th><th class="num">筆數</th></tr></thead>
-          <tbody>
-            <tr><td>真正異常 10 筆 → 模型抓到（TP） / 漏報（FN）</td><td class="num"><b>2 / 8</b></td></tr>
-            <tr><td>真正正常 990 筆 → 誤報成異常（FP）</td><td class="num"><b>未提供</b></td></tr>
-          </tbody>
-        </table>
-      `,
+      table: `<table class="data-table"><thead><tr><th>項目</th><th class="num">筆數</th></tr></thead><tbody><tr><td>真正異常 10 筆 → 模型抓到（TP） / 漏報（FN）</td><td class="num"><b>2 / 8</b></td></tr><tr><td>真正正常 990 筆 → 誤報成異常（FP）</td><td class="num"><b>未提供</b></td></tr></tbody></table>`,
       ask: '根據工程師給的替代模型摘要，你能向審查會議回報什麼？',
       options: [
         '召回率 20%（2÷10），但因缺少正常交易誤報數（FP），無法計算精確率與總準確率',
@@ -157,19 +137,13 @@
       ],
       correct: 0,
       why: 'Recall = TP÷(TP+FN) = 2÷10 = 20%。精確率 Precision = TP÷(TP+FP)，沒給 FP 就絕對不能算精確率或總準確率！',
-      evidenceNote: '證據二已入檔：替代模型召回率 20%，缺 FP/TN 無法算精確率，須補交完整混淆矩陣。',
+      evidenceNote: '第一案證據二：替代模型召回率 20%，缺 FP/TN 無法算精確率，須補交完整混淆矩陣。',
       nextLabel: '進入最終決策：市府上線方案 →'
     },
     {
-      id: 'ev3',
-      eyebrow: '第一案 · 證據 3 / 3（L21203 AI 風險治理）',
-      title: '下午要交的審查建議',
-      pic: 'g05',
-      video: 'private',
+      id: 'ev3', eyebrow: '第一案 · 證據 3 / 3（L21203 AI 風險治理）', title: '下午要交的審查建議', pic: 'g05', video: 'private',
       huaLine: '「市府原方案想今晚直接全面放行，還沒有停用、回滾跟申訴機制。這次由你拍板怎麼建議。」',
-      table: `
-        <div class="evidence-box"><b>原上線方案風險點</b>• 今晚全面啟用 AI 自動審核，低風險直接放行<br>• 缺少異常停用、回滾與居民申訴覆核機制</div>
-      `,
+      table: `<div class="evidence-box"><b>原上線方案風險點</b>• 今晚全面啟用 AI 自動審核，低風險直接放行<br>• 缺少異常停用、回滾與居民申訴覆核機制</div>`,
       ask: '你和華應該提交哪一種具體的審查建議？',
       options: [
         '先全面啟用，等上線後有問題再慢慢修正',
@@ -178,9 +152,14 @@
       ],
       correct: 1,
       why: '高影響 AI 系統在驗證未完整前，應採暫緩或「影子測試（平行預測但不影響真實決策）」，並具備人工覆核、監控與回滾條件。',
-      evidenceNote: '證據三已入檔：市府於 17:40 正式暫緩全面上線，居民課程申請時限獲得保障！同時匿名信送來第二案線索：1,030 vs 1,000 差 30 人（消失的名單）。',
+      evidenceNote: '第一案結案：市府 17:40 正式暫緩全面上線，並開啟第二案《消失的名單》線索。',
       nextLabel: '第一案結案！立刻和華無縫連刷 L21＋L22 考點 →'
     }
+  ];
+
+  const ALL_CASES = [
+    { id: 'case1', num: 1, title: '第一案：不可能的交易', topic: 'L224', subtitle: '99% 陷阱與風險管控（約 3 分鐘）', steps: CASE1_STEPS, nextFilter: 'L224' },
+    ...(MODS.EXTRA_CASES || [])
   ];
 
   const RIGHT_LINES = [
@@ -205,26 +184,49 @@
     '「差一點點而已！先看下面這句解析，你已經離正解超近了。」'
   ];
 
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
   function freshState() {
     return {
-      tab: 'home', // 'home' | 'sprint' | 'case1'
+      tab: 'home', // 'home' | 'sprint' | 'case1' | 'labs'
       focusRead: false,
-      stealth: false, // 公開場合一鍵隱身模式
-      motion: true, // 答對/連勝時播一次 6 秒動作影片（不鬼打牆循環）
-      pinnedPic: null, // 若使用者在寫真集手動鎖定某張圖
+      stealth: false,
+      motion: true,
+      dataSaver: !!(navigator.connection && navigator.connection.saveData),
+      voiceEnabled: true,
+      theme: 'dark', // 'dark' | 'light'
+      fontSize: 'md', // 'md' | 'lg' | 'xl'
+      pinnedPic: null,
+      favPics: [],
+      moodFilter: 'ALL', // 'ALL' | 'FAV' | 'arrival' | 'case' | 'lesson' | 'private'
       picIdx: 0,
       districtFilter: 'ALL',
+      sessionGoal: 0, // 0 = endless, 5 / 10 / 20 = timed/count micro-session
+      sessionDone: 0,
+      sessionRight: 0,
+      sessionFinished: false,
       masteredPoints: {},
+      pointProgress: {}, // { [baseId]: { stage: 0|1|2, nextReviewAt, lastItemId, wrongCount, rightCount, lastAt } }
+      bookmarks: {},
+      dailyLog: {},
       answeredItems: {},
       wrongQueue: [],
       totalSolved: 0,
       streak: 0,
       bestStreak: 0,
+      lastBackupPromptAt: 0,
       unlockedMilestones: {},
       pendingMilestone: null,
+      activeCase: 'case1',
+      caseProgress: {}, // { case2: { step: 0, done: false, answered: {} } }
       case1Step: 0,
       case1Done: false,
-      case1Answered: {}
+      case1Answered: {},
+      activeLabId: 'join',
+      labChoice: 0
     };
   }
 
@@ -247,10 +249,46 @@
   let state = loadState();
   let currentQ = null;
   let sprintCountInSession = 0;
-  let triggerVideoOnce = null; // 單次觸發播放影片（不重複循環）
+  let triggerVideoOnce = null;
+  let currentAudio = null;
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function playVoice(key) {
+    if (state.stealth || !state.voiceEnabled || !VOICES[key]) return;
+    if (typeof Audio === 'undefined') return;
+    try {
+      if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+      const a = new Audio(VOICES[key]);
+      a.volume = 0.92;
+      currentAudio = a;
+      const p = a.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
+  }
+
+  function applyPreferences() {
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.theme = state.theme === 'light' ? 'light' : 'dark';
+      document.documentElement.dataset.font = state.fontSize || 'md';
+    }
+    if (typeof document.title === 'string') {
+      document.title = state.stealth ? 'iPAS 數據分析學習筆記' : '數據偵探社｜與華一起破案與備考';
+    }
+  }
+
+  function activeGalleryPool() {
+    if (state.moodFilter === 'FAV' && state.favPics.length) {
+      const fav = GALLERY.filter((g) => state.favPics.includes(g.id));
+      if (fav.length) return fav;
+    }
+    if (state.moodFilter && state.moodFilter !== 'ALL' && state.moodFilter !== 'FAV') {
+      const sub = GALLERY.filter((g) => g.mood === state.moodFilter);
+      if (sub.length) return sub;
+    }
+    return GALLERY;
+  }
 
   function galleryById(id) {
     return GALLERY.find((g) => g.id === id) || GALLERY[0];
@@ -258,13 +296,15 @@
 
   function currentGalleryItem(preferredId) {
     if (state.pinnedPic) return galleryById(state.pinnedPic);
-    if (preferredId) return galleryById(preferredId);
-    return GALLERY[state.picIdx % GALLERY.length];
+    const pool = activeGalleryPool();
+    if (preferredId && state.moodFilter === 'ALL') return galleryById(preferredId);
+    return pool[state.picIdx % pool.length];
   }
 
   function advancePhoto() {
     if (!state.pinnedPic) {
-      state.picIdx = (state.picIdx + 1) % GALLERY.length;
+      const pool = activeGalleryPool();
+      state.picIdx = (state.picIdx + 1) % pool.length;
     }
   }
 
@@ -276,6 +316,26 @@
     return '下班辛苦了。不用勉強，靠過來一點，想連刷幾題我都陪你。';
   }
 
+  function getDueReviewBaseIds() {
+    const now = Date.now();
+    return Object.entries(state.pointProgress || {})
+      .filter(([, p]) => p && p.nextReviewAt && p.nextReviewAt <= now)
+      .sort((a, b) => a[1].nextReviewAt - b[1].nextReviewAt)
+      .map(([id]) => id);
+  }
+
+  function getVerifiedCount() {
+    return Object.values(state.pointProgress || {}).filter((p) => p && p.stage >= 2).length;
+  }
+
+  function getWeakBaseIds() {
+    const set = new Set(state.wrongQueue || []);
+    for (const [baseId, p] of Object.entries(state.pointProgress || {})) {
+      if (p && (p.wrongCount > p.rightCount || p.lastGuess)) set.add(baseId);
+    }
+    return [...set];
+  }
+
   function districtStats(code) {
     const topics = BANK.topics.filter((t) => t.group === code);
     const ptIds = topics.flatMap((t) => t.pointIds);
@@ -283,39 +343,78 @@
     return { total: ptIds.length, done, topicCount: topics.length };
   }
 
+  function topicStats(topicObj) {
+    const done = topicObj.pointIds.filter((id) => state.masteredPoints[id]).length;
+    return { total: topicObj.pointIds.length, done };
+  }
+
   function totalMastered() {
     return Object.keys(state.masteredPoints).length;
   }
 
-  function pickNextQuestion(excludeItemId) {
+  function pickNextQuestion(excludeItemId, forceBaseId) {
+    if (forceBaseId) {
+      const samePool = BANK.items.filter((q) => q.baseId === forceBaseId && q.id !== excludeItemId);
+      if (samePool.length) {
+        const fresh = samePool.find((q) => !state.answeredItems[q.id]) || samePool[0];
+        return wrapQuestion(fresh, 'same');
+      }
+    }
+
     const f = state.districtFilter;
-    const pool = BANK.items.filter((q) => {
-      if (f === 'ALL') return true;
-      if (f === 'L21' || f === 'L22') return q.group.startsWith(f);
-      return q.group === f || q.topic === f;
-    });
+    let pool = BANK.items;
+    if (f === 'WEAK') {
+      const weakSet = new Set(getWeakBaseIds());
+      const weakItems = BANK.items.filter((q) => weakSet.has(q.baseId));
+      pool = weakItems.length ? weakItems : BANK.items;
+    } else if (f === 'DUE') {
+      const dueSet = new Set(getDueReviewBaseIds());
+      const dueItems = BANK.items.filter((q) => dueSet.has(q.baseId));
+      pool = dueItems.length ? dueItems : BANK.items;
+    } else if (f === 'FAV') {
+      const favItems = BANK.items.filter((q) => state.bookmarks[q.baseId]);
+      pool = favItems.length ? favItems : BANK.items;
+    } else if (f === 'L21' || f === 'L22') {
+      pool = BANK.items.filter((q) => q.group.startsWith(f));
+    } else if (f !== 'ALL') {
+      pool = BANK.items.filter((q) => q.group === f || q.topic === f);
+    }
     const list = pool.length ? pool : BANK.items;
 
+    // 1. Spaced repetition due review (7-day / 14-day independent variant verification!)
+    const dueIds = getDueReviewBaseIds();
+    if (dueIds.length && (f === 'DUE' || (sprintCountInSession > 0 && sprintCountInSession % 4 === 0))) {
+      for (const baseId of dueIds) {
+        const lastId = state.pointProgress[baseId]?.lastItemId;
+        const candidates = list.filter((q) => q.baseId === baseId && q.id !== excludeItemId && q.id !== lastId);
+        if (candidates.length) return wrapQuestion(candidates[0], 'due');
+      }
+    }
+
+    // 2. Wrong queue retry every 3 questions
     if (state.wrongQueue.length && sprintCountInSession > 0 && sprintCountInSession % 3 === 0) {
       const targetBase = state.wrongQueue[0];
       const candidates = list.filter((q) => q.baseId === targetBase && q.id !== excludeItemId);
       if (candidates.length) {
         const fresh = candidates.find((q) => !state.answeredItems[q.id]) || candidates[0];
-        return wrapQuestion(fresh, true);
+        return wrapQuestion(fresh, 'retry');
       }
     }
 
+    // 3. Unmastered unseen points first
     const unmasteredUnseen = list.filter((q) => !state.masteredPoints[q.baseId] && !state.answeredItems[q.id] && q.id !== excludeItemId);
     if (unmasteredUnseen.length) return wrapQuestion(unmasteredUnseen[0], false);
 
+    // 4. Other unseen variants
     const unseen = list.filter((q) => !state.answeredItems[q.id] && q.id !== excludeItemId);
     if (unseen.length) return wrapQuestion(unseen[0], false);
 
+    // 5. Oldest answered
     const sorted = [...list].filter((q) => q.id !== excludeItemId).sort((a, b) => (state.answeredItems[a.id]?.at || 0) - (state.answeredItems[b.id]?.at || 0));
     return wrapQuestion(sorted[0] || list[0], false);
   }
 
-  function wrapQuestion(item, isRetry) {
+  function wrapQuestion(item, mode) {
     const letters = ['A', 'B', 'C', 'D'].slice(0, item.options.length);
     const indices = letters.map((_, i) => i);
     for (let i = indices.length - 1; i > 0; i--) {
@@ -323,21 +422,41 @@
       [indices[i], indices[j]] = [indices[j], indices[i]];
     }
     advancePhoto();
+    const isRetry = mode === 'retry';
+    const isDue = mode === 'due';
+    const isSame = mode === 'same';
     return {
       item,
       order: indices,
       isRetry,
+      isDue,
+      isSame,
+      confidence: 'sure', // 'sure' | 'guess'
       picked: null,
       correct: null,
       picId: currentGalleryItem().id,
-      huaMsg: isRetry
-        ? '「還記得剛才那題的陷阱嗎？我換了一張新題，這次你一定能抓到。」'
-        : '「先把題幹的關鍵條件看清楚。不確定可以點開『華的 30 秒白話觀念』。」'
+      huaMsg: isDue
+        ? '「7 天延後獨立驗證到囉！換一張新題考考你，答對就正式寫進考場實力！」'
+        : isRetry
+          ? '「還記得剛才那題的陷阱嗎？我換了一張新題，這次你一定能抓到。」'
+          : isSame
+            ? '「趁熱打鐵！同一個考點換個情境再練一次，一次把它釘牢。」'
+            : '「先把題幹的關鍵條件看清楚。不確定可以點開『華的 30 秒白話觀念』。」'
     };
   }
 
-  function startSprint(filter) {
+  function startSprint(filter, goalCount) {
     if (filter !== undefined) state.districtFilter = filter;
+    if (goalCount !== undefined) {
+      state.sessionGoal = goalCount;
+      state.sessionDone = 0;
+      state.sessionRight = 0;
+      state.sessionFinished = false;
+    } else if (state.sessionFinished) {
+      state.sessionDone = 0;
+      state.sessionRight = 0;
+      state.sessionFinished = false;
+    }
     state.tab = 'sprint';
     state.pendingMilestone = null;
     triggerVideoOnce = null;
@@ -352,20 +471,62 @@
     if (col) col.scrollTop = 0;
   }
 
+  function renderWeeklyStrip() {
+    const days = [];
+    const today = new Date();
+    const labels = ['日', '一', '二', '三', '四', '五', '六'];
+    let activeDays = 0;
+    let maxVal = 5;
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today.getTime() - i * DAY_MS);
+      const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const cnt = state.dailyLog[k] || 0;
+      if (cnt > 0) activeDays += 1;
+      if (cnt > maxVal) maxVal = cnt;
+      days.push({ label: i === 0 ? '今' : labels[d.getDay()], cnt, isToday: i === 0 });
+    }
+    const todayCount = state.dailyLog[todayKey()] || 0;
+    return `
+      <div class="card">
+        <h2>本週溫柔學習足跡（絕不懲罰缺席）</h2>
+        <p style="font-size:12.5px;color:var(--muted)">今天已刷 <b>${todayCount} 題</b> · 近 7 天累積打卡 <b>${activeDays} 天</b> · 7 天獨立驗證通過 <b>${getVerifiedCount()}</b> 個考點</p>
+        <div class="weekly-strip" aria-label="近七日答題紀錄">
+          ${days.map((d) => {
+            const h = d.cnt ? Math.max(14, Math.round((d.cnt / maxVal) * 100)) : 8;
+            return `<div class="day-col ${d.isToday ? 'today' : ''}"><div class="day-bar-wrap" title="${d.cnt} 題"><div class="day-bar" style="height:${h}%"></div></div><span>${d.label}</span></div>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
   function renderHome() {
     const mastered = totalMastered();
-    const wrongCount = state.wrongQueue.length;
+    const wrongCount = getWeakBaseIds().length;
+    const dueCount = getDueReviewBaseIds().length;
+    const favCount = Object.keys(state.bookmarks || {}).filter((k) => state.bookmarks[k]).length;
     const pct = Math.round((mastered / (BANK.totalPoints || 202)) * 100);
     const nextMilestone = MILESTONES.find((m) => !state.unlockedMilestones[m.at]);
     const remainToNext = nextMilestone ? Math.max(1, nextMilestone.at - state.totalSolved) : 0;
     const unlockedCount = Object.keys(state.unlockedMilestones).length;
+    const needBackupBanner = state.totalSolved >= 20 && state.totalSolved >= (state.lastBackupPromptAt || 0) + 20;
 
     return {
       picId: currentGalleryItem().id,
       videoKey: 'arrival',
+      voiceKey: new Date().getHours() < 12 ? 'morning' : new Date().getHours() >= 19 ? 'evening' : 'hello',
       speaker: '華 · 數據偵探社',
       caption: '「' + greetingByHour() + '」',
       html: `
+        ${needBackupBanner ? `
+          <div class="backup-banner">
+            <span>◇ 你已累計刷完 <b>${state.totalSolved} 題</b>！建議花 2 秒下載備份檔防遺失。</span>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="primary" data-act="download-json">下載 .json 備份</button>
+              <button type="button" data-act="dismiss-backup">稍後</button>
+            </div>
+          </div>
+        ` : ''}
         <div class="eyebrow">${state.stealth ? 'iPAS AI 應用規劃師中級 · L21＋L22 總覽' : '2035 數據之城 · 世界觀與備考全貌'}</div>
         <h1 class="scene-title">${state.stealth ? 'L21＋L22 考點總覽與練習' : '今天，和華一起拿下考點'}</h1>
         <div class="card">
@@ -373,21 +534,39 @@
           <div class="stats-row">
             <div class="stat-box"><b>${mastered} / ${BANK.totalPoints}</b><small>已攻克考點（${pct}%）</small></div>
             <div class="stat-box"><b>${state.totalSolved} 題</b><small>累計實戰 · 連勝 ${state.streak}</small></div>
-            <div class="stat-box"><b>${state.stealth ? wrongCount + ' 題' : unlockedCount + ' / ' + MILESTONES.length}</b><small>${state.stealth ? '錯題待複習' : '已解鎖華的劇情'}</small></div>
+            <div class="stat-box"><b>${state.stealth ? wrongCount + ' 題' : unlockedCount + ' / ' + MILESTONES.length}</b><small>${state.stealth ? '弱點待補強' : '已解鎖華的劇情'}</small></div>
           </div>
           ${!state.stealth && nextMilestone ? `<p style="font-size:13px;color:var(--gold);margin-top:6px">◇ 再解 <b>${remainToNext} 題</b>，解鎖第 ${MILESTONES.indexOf(nextMilestone) + 1} 段劇情：《${esc(nextMilestone.title)}》（${esc(nextMilestone.stage)}）</p>` : ''}
         </div>
 
         <div class="hero-actions">
-          <button type="button" class="hero-btn primary" data-act="go-sprint:ALL">
+          <button type="button" class="hero-btn primary" data-act="go-sprint:ALL:0">
             <b>▶ ${state.stealth ? '開始無縫連刷練習' : '開始和華無縫連刷（第 2 步直接開學）'}</b>
             <small>202 考點 · ${BANK.items.length} 道變式題，答完一鍵下一題，永不中斷</small>
           </button>
+          <div class="quick-session-row" aria-label="上班族碎片時間模式">
+            <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:5"><b>5 分鐘</b><small>快刷 5 題</small></button>
+            <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:10"><b>10 分鐘</b><small>專注 10 題</small></button>
+            <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:20"><b>20 分鐘</b><small>衝刺 20 題</small></button>
+            <button type="button" class="quick-session-btn" data-act="go-sprint:WEAK:5"><b>弱點急救</b><small>${wrongCount} 個待補</small></button>
+          </div>
+          ${dueCount > 0 || favCount > 0 ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${dueCount > 0 ? `<button type="button" class="secondary" style="flex:1" data-act="go-sprint:DUE:5">↺ 今日到期 7 天驗證（${dueCount} 個考點）</button>` : ''}
+              ${favCount > 0 ? `<button type="button" class="secondary" style="flex:1" data-act="go-sprint:FAV:0">★ 口袋收藏複習（${favCount} 個考點）</button>` : ''}
+            </div>
+          ` : ''}
           <button type="button" class="hero-btn" data-act="go-case1">
-            <b>◈ ${state.stealth ? '案例實作：分類模型評估與風險治理' : '跟華破第一案：《不可能的交易》（3–5 分鐘快讀版）'}</b>
-            <small>${state.case1Done ? '已完成 · 可隨時重看 3 張原始數據表' : '2 步直達 99% 異常交易原始表、混淆矩陣與風險管控'}</small>
+            <b>◈ ${state.stealth ? '案例實作（共 6 案）與證據筆記' : '跟華破六大案件（第一案：《不可能的交易》快讀版）'}</b>
+            <small>${state.case1Done ? '第一案已完成 · 可續玩第 2–6 案或檢視案件回顧牆' : '2 步直達原始數據表，涵蓋分類評估、SQL、RAG、統計、洩漏與隱私'}</small>
+          </button>
+          <button type="button" class="hero-btn" data-act="go-labs">
+            <b>⚗ 10 個互動資料鑑識實驗室（免連網即點即看）</b>
+            <small>親手切換 LEFT JOIN、NULL vs 0、分層抽樣、Min-Max 與資料洩漏表</small>
           </button>
         </div>
+
+        ${renderWeeklyStrip()}
 
         <div class="card">
           <h2>先看全貌，想學哪一區直接點進去連刷</h2>
@@ -397,7 +576,7 @@
               const st = districtStats(d.code);
               const isFocus = d.code === 'L224' || d.code === 'L212';
               return `
-                <button type="button" class="district-btn ${isFocus ? 'active-area' : ''}" data-act="go-sprint:${d.code}">
+                <button type="button" class="district-btn ${isFocus ? 'active-area' : ''}" data-act="go-sprint:${d.code}:0">
                   <b>${esc(d.code)} · ${esc(d.name)}</b>
                   <small>${esc(d.desc)}</small>
                   <span class="pill">已攻克 ${st.done} / ${st.total} 考點 · 開刷 →</span>
@@ -405,6 +584,33 @@
               `;
             }).join('')}
           </div>
+        </div>
+      `
+    };
+  }
+
+  function renderSessionDone() {
+    const acc = state.sessionDone ? Math.round((state.sessionRight / state.sessionDone) * 100) : 0;
+    return {
+      picId: currentGalleryItem().id,
+      videoKey: 'private',
+      voiceKey: 'streak',
+      speaker: '華 · 回合完成',
+      caption: '「這回合達標了！休息一下，或再刷一回合我都陪你。」',
+      html: `
+        <div class="milestone-card">
+          <div class="eyebrow">★ 碎片回合達標！</div>
+          <h2>太棒了，剛完成了 ${state.sessionDone} 題小衝刺</h2>
+          <div class="stats-row">
+            <div class="stat-box"><b>${state.sessionDone} 題</b><small>本回合實戰</small></div>
+            <div class="stat-box"><b>${acc}%</b><small>本回合正確率</small></div>
+            <div class="stat-box"><b>${totalMastered()} / ${BANK.totalPoints}</b><small>總考點覆蓋</small></div>
+          </div>
+          <p style="margin-top:10px;color:var(--muted)">碎片時間每天累積 5～10 題，考前就能穩穩走完整張知識地圖。</p>
+        </div>
+        <div class="sticky-next">
+          <button type="button" class="primary" data-act="go-sprint:${esc(state.districtFilter)}:${state.sessionGoal}">再來一回合（${state.sessionGoal} 題）→</button>
+          <button type="button" class="secondary" data-act="go-home">回全貌地圖</button>
         </div>
       `
     };
@@ -420,6 +626,7 @@
     return {
       picId: ms.pic,
       videoKey: 'private',
+      voiceKey: 'milestone',
       speaker: '華 · ' + ms.stage + '（累計 ' + ms.at + ' 題）',
       caption: '「辛苦了，喘口氣再繼續。這段時間只屬於我們。」',
       html: `
@@ -444,6 +651,7 @@
 
   function renderSprint() {
     if (state.pendingMilestone && !state.stealth) return renderMilestone();
+    if (state.sessionFinished) return renderSessionDone();
     if (!currentQ) currentQ = pickNextQuestion(null);
     const q = currentQ.item;
     const topicObj = BANK.topics.find((t) => t.id === q.topic);
@@ -453,17 +661,31 @@
     const nextMs = MILESTONES.find((m) => !state.unlockedMilestones[m.at]);
     const toNext = nextMs ? Math.max(1, nextMs.at - state.totalSolved) : null;
     const videoKey = currentQ.picked === null ? 'case' : currentQ.correct ? 'private' : 'lesson';
+    const isStarred = !!state.bookmarks[q.baseId];
+    const pInfo = state.pointProgress[q.baseId];
 
     const filters = [
       { id: 'ALL', label: '全部綜合' },
+      { id: 'WEAK', label: '弱點急救' },
+      { id: 'DUE', label: '到期複習' },
+      { id: 'FAV', label: '★收藏' },
       { id: 'L21', label: '只刷 L21' },
       { id: 'L22', label: '只刷 L22' },
       ...BANK.districts.map((d) => ({ id: d.code, label: d.name }))
     ];
 
+    const badgeText = currentQ.isDue
+      ? '↺ 7 天延後獨立驗證（換題驗收）'
+      : currentQ.isRetry
+        ? '↺ 錯題回馬槍（換一張變式重戰）'
+        : currentQ.isSame
+          ? '⚡ 趁熱打鐵（同考點新變式）'
+          : '考點：' + esc(q.name);
+
     return {
       picId: currentQ.picId,
       videoKey,
+      voiceKey: currentQ.picked === null ? 'hello' : currentQ.correct ? 'right1' : 'wrong',
       speaker: currentQ.picked === null ? '華 · 並肩查案中' : currentQ.correct ? '華 · 心動誇獎' : '華 · 陪你拆題',
       caption: currentQ.huaMsg,
       html: `
@@ -472,17 +694,27 @@
         </div>
         <div class="progress-strip">
           <span><b>${esc(q.topic)}</b> · ${esc(distObj?.name || q.group)} · ${esc(topicObj?.name || '')}</span>
-          <span>連勝 <b>${state.streak}</b>${!state.stealth && toNext ? ` · 再 ${toNext} 題解鎖新劇情` : ''}</span>
+          <span>${state.sessionGoal ? `回合 <b>${state.sessionDone}/${state.sessionGoal}</b> · ` : ''}連勝 <b>${state.streak}</b>${!state.stealth && toNext ? ` · 再 ${toNext} 題解鎖劇情` : ''}</span>
         </div>
         <div class="card">
-          <div class="eyebrow">${currentQ.isRetry ? '↺ 錯題回馬槍（換一張變式重戰）' : '考點：' + esc(q.name)}</div>
+          <div class="q-head-row">
+            <div class="eyebrow" style="margin:0">${badgeText}</div>
+            <button type="button" class="star-btn ${isStarred ? 'starred' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★ 已收藏' : '☆ 收藏'}</button>
+          </div>
           ${q.lesson ? `
-            <details class="hint-box">
-              <summary>${state.stealth ? '展開 30 秒核心觀念提示' : '先看華的 30 秒白話觀念（想先學再答就點開）'}</summary>
+            <details class="hint-box" id="hint-box">
+              <summary>${state.stealth ? '展開 30 秒核心觀念提示（快捷鍵 H）' : '先看華的 30 秒白話觀念（想先學再答就點開 · 鍵盤 H）'}</summary>
               <p>${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</p>
             </details>
           ` : ''}
           <div class="question-stem">${esc(q.ask)}</div>
+          ${currentQ.picked === null ? `
+            <div class="conf-row">
+              <span>把握度：</span>
+              <button type="button" class="conf-chip ${currentQ.confidence === 'sure' ? 'active' : ''}" data-act="set-conf:sure">有把握</button>
+              <button type="button" class="conf-chip ${currentQ.confidence === 'guess' ? 'active' : ''}" data-act="set-conf:guess">用猜的（對了也要複習）</button>
+            </div>
+          ` : ''}
           <div class="choice-list">
             ${currentQ.order.map((origIdx, dispIdx) => {
               const labelLetter = letters[dispIdx];
@@ -496,7 +728,13 @@
           </div>
           ${currentQ.picked !== null ? `
             <div class="feedback ${currentQ.correct ? '' : 'warn'}">
-              <b>${currentQ.correct ? '✓ 答對了！考點已計入進度' : '✕ 差一點！已排入錯題回馬槍，幾題後再戰'}</b>
+              <b>${currentQ.correct
+                ? (currentQ.confidence === 'guess'
+                  ? '✓ 答對了！但因標記「用猜的」，已排入明日複習'
+                  : pInfo && pInfo.stage >= 2
+                    ? '✓ 獨立驗證通過！已納入 14 天長效複習'
+                    : '✓ 答對了！已排入 7 天後換題獨立驗證')
+                : '✕ 差一點！已排入錯題回馬槍，幾題後再戰'}</b>
               <p style="margin:4px 0 0"><b>為什麼：</b>${esc(q.why)}</p>
               ${q.lesson ? `<p style="margin:6px 0 0;color:var(--muted);font-size:13.5px"><b>核心觀念：</b>${esc(q.lesson)}</p>` : ''}
             </div>
@@ -505,86 +743,228 @@
         ${currentQ.picked !== null ? `
           <div class="sticky-next">
             <button type="button" class="primary" data-act="next-q">下一題 →（不停手繼續刷）</button>
+            <button type="button" class="secondary" data-act="same-point">⚡ 再練一題同考點</button>
           </div>
         ` : ''}
       `
     };
   }
 
-  function renderCase1() {
-    const idx = Math.min(state.case1Step, CASE1_STEPS.length - 1);
-    const st = CASE1_STEPS[idx];
-    const picked = state.case1Answered[st.id];
+  function getCaseObj(id) {
+    return ALL_CASES.find((c) => c.id === id) || ALL_CASES[0];
+  }
+
+  function getCaseState(id) {
+    if (id === 'case1') {
+      return { step: state.case1Step, done: state.case1Done, answered: state.case1Answered };
+    }
+    if (!state.caseProgress[id]) state.caseProgress[id] = { step: 0, done: false, answered: {} };
+    return state.caseProgress[id];
+  }
+
+  function renderCases() {
+    const isWall = state.activeCase === 'wall';
+    const switcherHtml = `
+      <div class="filter-row" aria-label="切換案件">
+        ${ALL_CASES.map((c) => {
+          const cs = getCaseState(c.id);
+          return `<button type="button" class="filter-chip ${state.activeCase === c.id ? 'active' : ''}" data-act="pick-case:${c.id}">${cs.done ? '✓ ' : ''}第${c.num}案</button>`;
+        }).join('')}
+        <button type="button" class="filter-chip ${isWall ? 'active' : ''}" data-act="pick-case:wall">🗂 案件回顧牆</button>
+      </div>
+    `;
+
+    if (isWall) {
+      const notes = [];
+      for (const c of ALL_CASES) {
+        const cs = getCaseState(c.id);
+        for (const st of c.steps) {
+          if (st.evidenceNote && cs.answered[st.id] === st.correct) {
+            notes.push({ caseTitle: c.title, note: st.evidenceNote });
+          }
+        }
+      }
+      const unlockedMs = MILESTONES.filter((m) => state.unlockedMilestones[m.at]);
+      return {
+        picId: 'g14',
+        videoKey: 'case',
+        voiceKey: 'hello',
+        speaker: '華 · 案件回顧牆',
+        caption: '「這裡收齊了你親手查出來的證據與我們的選擇紀錄，隨時可以重溫。」',
+        html: `
+          ${switcherHtml}
+          <h1 class="scene-title">案件線索與證據回顧牆</h1>
+          <div class="card">
+            <h2>已歸檔證據（${notes.length} 筆）</h2>
+            ${notes.length
+              ? notes.map((n) => `<div class="evidence-box"><b>${esc(n.caseTitle)}</b>${esc(n.note)}</div>`).join('')
+              : '<p style="color:var(--muted)">完成第一案～第六案的證據判讀後，所有線索都會自動貼上這裡。</p>'}
+          </div>
+          <div class="card">
+            <h2>共同回憶與對話選擇紀錄（${unlockedMs.length} 段）</h2>
+            ${unlockedMs.length
+              ? unlockedMs.map((m) => {
+                  const idx = state.unlockedMilestones[m.at]?.choiceIdx ?? 0;
+                  const ch = m.choices[idx];
+                  return `<div class="story-row"><div><b>${esc(m.title)}</b><small>${esc(m.stage)} · 你選了：${esc(ch?.label || '')}</small></div><button type="button" data-act="replay-ms:${m.at}">重溫</button></div>`;
+                }).join('')
+              : '<p style="color:var(--muted)">每刷完 5 題就會解鎖一段華的專屬劇情並收入這裡。</p>'}
+          </div>
+        `
+      };
+    }
+
+    const cObj = getCaseObj(state.activeCase);
+    const cs = getCaseState(cObj.id);
+    const idx = Math.min(cs.step, cObj.steps.length - 1);
+    const st = cObj.steps[idx];
+    const picked = cs.answered[st.id];
     const isQuiz = !!st.ask;
     const isRight = isQuiz && picked === st.correct;
-    const pct = Math.round(((idx + 1) / CASE1_STEPS.length) * 100);
+    const pct = Math.round(((idx + 1) / cObj.steps.length) * 100);
 
     return {
-      picId: st.pic,
-      videoKey: st.video,
-      speaker: '華 · 第一案《不可能的交易》',
+      picId: st.pic || 'g10',
+      videoKey: st.video || 'case',
+      voiceKey: isRight ? 'right2' : 'hello',
+      speaker: `華 · ${cObj.title}`,
       caption: st.huaLine,
       html: `
-        <div class="progress-strip">
-          <span><b>第一案進度</b>：第 ${idx + 1} / ${CASE1_STEPS.length} 步</span>
-          <span>去假選項 · 直達核心證據</span>
-        </div>
-        <div class="progress-bar"><i style="width:${pct}%"></i></div>
-        <div class="eyebrow">${esc(st.eyebrow)}</div>
+        ${switcherHtml}
+        <div class="eyebrow">${esc(st.eyebrow)}（進度 ${pct}%）</div>
         <h1 class="scene-title">${esc(st.title)}</h1>
         ${st.body || ''}
-        ${st.table || ''}
+        ${st.table ? `<div class="card">${st.table}</div>` : ''}
         ${isQuiz ? `
           <div class="card">
             <div class="question-stem">${esc(st.ask)}</div>
             <div class="choice-list">
-              ${st.options.map((o, i) => {
+              ${st.options.map((opt, i) => {
                 let cls = '';
                 if (picked !== undefined) {
                   if (i === st.correct) cls = 'correct';
                   else if (i === picked) cls = 'wrong';
                 }
-                return `<button type="button" class="choice-btn ${cls}" data-act="c1-ans:${st.id}:${i}">${esc(o)}</button>`;
+                return `<button type="button" class="choice-btn ${cls}" data-act="c1-ans:${st.id}:${i}">${esc(opt)}</button>`;
               }).join('')}
             </div>
             ${picked !== undefined ? `
               <div class="feedback ${isRight ? '' : 'warn'}">
-                <b>${isRight ? '✓ 證據判讀命中！' : '關鍵提示（可直接點正確答案確認）'}</b>
-                <p style="margin:4px 0 0">${esc(st.why)}</p>
+                <b>${isRight ? '✓ 證據判讀命中！' : '✕ 差一點，再看一眼原始數據表（可直接重選）'}</b>
+                ${esc(st.why)}
               </div>
+              ${isRight && st.evidenceNote ? `<div class="evidence-box"><b>已收入案件回顧牆</b>${esc(st.evidenceNote)}</div>` : ''}
             ` : ''}
-            ${isRight ? `<div class="evidence-box"><b>✓ 案件紀錄</b>${esc(st.evidenceNote)}</div>` : ''}
           </div>
         ` : ''}
-        ${(!isQuiz || isRight) ? `
-          <div class="sticky-next">
-            <button type="button" class="primary" data-act="c1-next">${esc(st.nextLabel)}</button>
-            ${idx > 0 ? '<button type="button" class="secondary" data-act="c1-prev">回上一步</button>' : ''}
-          </div>
-        ` : ''}
+        <div class="sticky-next">
+          ${idx > 0 ? '<button type="button" class="secondary" data-act="c1-prev">← 上一步</button>' : ''}
+          ${(!isQuiz || isRight) ? `<button type="button" class="primary" data-act="c1-next">${esc(st.nextLabel)}</button>` : ''}
+        </div>
       `
     };
   }
 
-  function openMapDrawer() {
-    $('drawer-title').textContent = '全貌地圖 · L21＋L22 七大知識區域';
-    $('drawer-body').innerHTML = `
-      <div class="card">
-        <p>共 <b>7 大區域 · 22 主題 · ${BANK.totalPoints} 考點 · ${BANK.items.length} 道非封存變式題</b>。點任一區域馬上開始連刷。</p>
-        <div class="district-grid">
-          ${BANK.districts.map((d) => {
-            const st = districtStats(d.code);
+  function renderLabs() {
+    const labs = MODS.LABS || [];
+    const active = labs.find((l) => l.id === state.activeLabId) || labs[0];
+    if (!active) return renderHome();
+    const choice = Math.min(state.labChoice || 0, active.options.length - 1);
+    return {
+      picId: 'g11',
+      videoKey: 'lesson',
+      voiceKey: 'hello',
+      speaker: '華 · 資料鑑識實驗室',
+      caption: '「別死背定義，直接按下面的選項切換，親眼看看資料表怎麼變！」',
+      html: `
+        <div class="eyebrow">10 個免連網互動實驗（直接從主站搬進手機版）</div>
+        <h1 class="scene-title">⚗ ${esc(active.title)}</h1>
+        <div class="filter-row" aria-label="選擇實驗">
+          ${labs.map((l, i) => `<button type="button" class="filter-chip ${l.id === active.id ? 'active' : ''}" data-act="pick-lab:${l.id}">${i + 1}. ${esc(l.title.slice(0, 8))}</button>`).join('')}
+        </div>
+        <div class="card">
+          <div class="eyebrow">對應考綱主題：${esc(active.topic)}</div>
+          <p>${esc(active.scene)}</p>
+          <div class="filter-row" style="margin-top:8px">
+            ${active.options.map((opt, i) => `<button type="button" class="filter-chip ${choice === i ? 'active' : ''}" data-act="lab-opt:${i}">${esc(opt)}</button>`).join('')}
+          </div>
+          <div id="lab-live-out">${MODS.renderLabOutput(active.id, choice)}</div>
+        </div>
+        <div class="sticky-next">
+          <button type="button" class="primary" data-act="go-sprint:${esc(active.topic)}:5">立刻刷 5 題「${esc(active.topic)}」實戰題 →</button>
+        </div>
+      `
+    };
+  }
+
+  function renderMapBody(query) {
+    const q = (query || '').trim().toLowerCase();
+    let searchHtml = '';
+    if (q) {
+      const seen = new Set();
+      const hits = [];
+      for (const item of BANK.items) {
+        if (seen.has(item.baseId)) continue;
+        const hay = `${item.name} ${item.topic} ${item.group} ${item.lesson} ${item.ask}`.toLowerCase();
+        if (hay.includes(q)) {
+          seen.add(item.baseId);
+          hits.push(item);
+        }
+        if (hits.length >= 25) break;
+      }
+      searchHtml = `
+        <div class="card">
+          <h2>搜尋結果（${hits.length} 個考點）</h2>
+          ${hits.length ? hits.map((it) => `
+            <div class="subtopic-row">
+              <div>
+                <b>${esc(it.topic)} · ${esc(it.name)}</b>
+                <div style="font-size:12px;color:var(--muted)">${esc(it.lesson)}</div>
+              </div>
+              <button type="button" data-act="drawer-point:${esc(it.baseId)}">直接考這點</button>
+            </div>
+          `).join('') : '<p style="color:var(--muted)">找不到相符關鍵字，試試「混淆矩陣」、「SQL」、「RAG」、「p值」。</p>'}
+        </div>
+      `;
+    }
+
+    const districtsHtml = BANK.districts.map((d) => {
+      const st = districtStats(d.code);
+      const subTopics = BANK.topics.filter((t) => t.group === d.code);
+      return `
+        <details class="topic-details">
+          <summary>
+            <span>${esc(d.code)} · ${esc(d.name)}</span>
+            <span class="pill" style="margin:0">${st.done}/${st.total}</span>
+          </summary>
+          <p style="font-size:12px;color:var(--muted);margin:6px 0">${esc(d.desc)}</p>
+          <button type="button" class="secondary" style="width:100%;min-height:34px;padding:4px 10px;font-size:12.5px" data-act="drawer-sprint:${d.code}">開刷整區 ${esc(d.code)} →</button>
+          ${subTopics.map((t) => {
+            const ts = topicStats(t);
             return `
-              <button type="button" class="district-btn" data-act="drawer-sprint:${d.code}">
-                <b>${esc(d.code)} · ${esc(d.name)}</b>
-                <small>${esc(d.desc)}</small>
-                <span class="pill">已攻克 ${st.done} / ${st.total} 考點 · 開刷 →</span>
-              </button>
+              <div class="subtopic-row">
+                <div><b>${esc(t.id)}</b> · ${esc(t.name)} <small style="color:var(--teal)">(${ts.done}/${ts.total})</small></div>
+                <button type="button" data-act="drawer-sprint:${t.id}">專攻 →</button>
+              </div>
             `;
           }).join('')}
-        </div>
+        </details>
+      `;
+    }).join('');
+
+    return `
+      <input type="search" id="map-search" class="search-input" value="${esc(query || '')}" placeholder="搜尋考點關鍵字（例如：混淆矩陣、JOIN、RAG、洩漏、p值）...">
+      ${searchHtml}
+      <div class="card">
+        <p style="margin-top:0">共 <b>7 大區域 · 22 主題 · ${BANK.totalPoints} 考點 · ${BANK.items.length} 道非封存變式題</b>。點任一區展開 22 個細項主題。</p>
+        ${districtsHtml}
       </div>
     `;
+  }
+
+  function openMapDrawer() {
+    $('drawer-title').textContent = '全貌地圖 · 22 主題與關鍵字搜尋';
+    $('drawer-body').innerHTML = renderMapBody('');
     $('drawer').showModal();
   }
 
@@ -597,32 +977,64 @@
 
   function openHuaDrawer() {
     const unlocked = MILESTONES.filter((m) => state.totalSolved >= m.at || state.unlockedMilestones[m.at]);
-    $('drawer-title').textContent = '華的寫真集（26 張）· 劇情重播 · 存檔備份';
+    const moods = [
+      { id: 'ALL', label: '全部 26 張' },
+      { id: 'FAV', label: `♥ 我的最愛 (${state.favPics.length})` },
+      { id: 'arrival', label: '報到' },
+      { id: 'case', label: '查案' },
+      { id: 'lesson', label: '白板教學' },
+      { id: 'private', label: '私下放鬆' }
+    ];
+    const shownGallery = GALLERY.filter((g) => {
+      if (state.moodFilter === 'ALL') return true;
+      if (state.moodFilter === 'FAV') return state.favPics.includes(g.id);
+      return g.mood === state.moodFilter;
+    });
+
+    $('drawer-title').textContent = '華的寫真集（26 張）· 顯示設定 · 存檔備份';
     $('drawer-body').innerHTML = `
       <div class="card">
-        <h2>顯示與互動設定</h2>
+        <h2>顯示、語音與省流量設定</h2>
         <div class="choice-list">
-          <button type="button" class="choice-btn ${state.stealth ? 'picked' : ''}" data-act="toggle-stealth">${state.stealth ? '✓ 公開場合隱身模式：開（華已完全隱藏）' : '公開場合隱身模式：關（顯示華陪伴）'}</button>
-          <button type="button" class="choice-btn ${state.motion ? 'picked' : ''}" data-act="toggle-motion">${state.motion ? '✓ 答對／連勝播一次 6 秒動作（不鬼打牆回放）' : '動態演出：關（純 26 張寫真輪播）'}</button>
-          <button type="button" class="choice-btn ${!state.pinnedPic ? 'picked' : ''}" data-act="pin-pic:AUTO">${!state.pinnedPic ? '✓ 26 張寫真自動輪播（每題換新圖）' : '恢復 26 張寫真自動輪播'}</button>
+          <button type="button" class="choice-btn ${state.stealth ? 'picked' : ''}" data-act="toggle-stealth">${state.stealth ? '✓ 職場隱身模式：開（偽裝成 iPAS 學習筆記）' : '職場隱身模式：關（快捷鍵 Esc 一秒隱藏）'}</button>
+          <button type="button" class="choice-btn ${state.voiceEnabled ? 'picked' : ''}" data-act="toggle-voice">${state.voiceEnabled ? '✓ 華的台灣男聲語音：開（隱身時自動靜音）' : '華的台灣男聲語音：靜音'}</button>
+          <button type="button" class="choice-btn ${state.motion && !state.dataSaver ? 'picked' : ''}" data-act="toggle-motion">${state.motion ? '✓ 動態演出：連勝播一次 6 秒動作' : '動態演出：關（純 26 張寫真輪播）'}</button>
+          <button type="button" class="choice-btn ${state.dataSaver ? 'picked' : ''}" data-act="toggle-datasaver">${state.dataSaver ? '✓ 省流量模式：開（不自動播影片，點了才播）' : '省流量模式：關（自動慶祝播動作）'}</button>
         </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+          <button type="button" class="filter-chip ${state.theme === 'dark' ? 'active' : ''}" data-act="set-theme:dark">🌙 夜間深色</button>
+          <button type="button" class="filter-chip ${state.theme === 'light' ? 'active' : ''}" data-act="set-theme:light">☀ 日間淺色</button>
+          <button type="button" class="filter-chip ${state.fontSize === 'md' ? 'active' : ''}" data-act="set-font:md">字體：標準</button>
+          <button type="button" class="filter-chip ${state.fontSize === 'lg' ? 'active' : ''}" data-act="set-font:lg">字體：大</button>
+          <button type="button" class="filter-chip ${state.fontSize === 'xl' ? 'active' : ''}" data-act="set-font:xl">字體：超大</button>
+        </div>
+        <p style="font-size:12px;color:var(--muted);margin-top:8px">桌機快捷鍵：<code>1~4</code> 或 <code>A~D</code> 作答、<code>Enter/空白鍵</code> 下一題、<code>H</code> 觀念提示、<code>Esc</code> 瞬間隱身。</p>
       </div>
 
       <div class="card">
-        <h2>華的 26 張寫真集（點一下鎖定陪伴／再點可全螢幕看）</h2>
+        <h2>華的 26 張寫真集（點圖鎖定／♥ 加入最愛輪播）</h2>
+        <div class="filter-row">
+          ${moods.map((m) => `<button type="button" class="filter-chip ${state.moodFilter === m.id ? 'active' : ''}" data-act="set-mood:${m.id}">${esc(m.label)}</button>`).join('')}
+        </div>
+        <button type="button" class="choice-btn ${!state.pinnedPic ? 'picked' : ''}" style="margin-bottom:8px" data-act="pin-pic:AUTO">${!state.pinnedPic ? '✓ 目前為自動輪播（依上方篩選輪播）' : '恢復自動輪播（解除單張鎖定）'}</button>
         <div class="gallery-grid">
-          ${GALLERY.map((g) => `
-            <button type="button" class="gallery-card ${state.pinnedPic === g.id ? 'active-pic' : ''}" data-act="pin-pic:${g.id}">
-              <img src="${ASSET_BASE + g.file}" alt="${esc(g.label)}" loading="lazy" style="object-position:${g.pos}">
-              <span>${esc(g.label)}</span>
-            </button>
-          `).join('')}
+          ${(shownGallery.length ? shownGallery : GALLERY).map((g) => {
+            const isFav = state.favPics.includes(g.id);
+            return `
+              <div class="gallery-card ${state.pinnedPic === g.id ? 'active-pic' : ''}">
+                <img src="${ASSET_BASE + g.file}" alt="${esc(g.label)}" loading="lazy" style="object-position:${g.pos}" data-act="pin-pic:${g.id}">
+                <div class="gallery-card-foot">
+                  <span data-act="pin-pic:${g.id}">${esc(g.label)}</span>
+                  <button type="button" class="fav-mini ${isFav ? 'on' : ''}" data-act="fav-pic:${g.id}" title="加入最愛輪播">${isFav ? '♥' : '♡'}</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       </div>
 
       <div class="card">
-        <h2>劇情目錄與重播（已解鎖 ${unlocked.length} / ${MILESTONES.length} 段，不洗考點進度）</h2>
-        <p style="font-size:12.5px;color:var(--muted)">涵蓋六大案件＋華的 8 階段慢熱戀愛（每 5 題一路解鎖到 200 題）。點「重溫」可隨時跳回該段互動。</p>
+        <h2>劇情目錄與重播（已解鎖 ${unlocked.length} / ${MILESTONES.length} 段）</h2>
         ${unlocked.length ? unlocked.map((m) => `
           <div class="story-row">
             <div><b>${esc(m.title)}</b><small>${esc(m.stage)} · 第 ${m.at} 題解鎖</small></div>
@@ -632,11 +1044,15 @@
       </div>
 
       <div class="card">
-        <h2>存檔備份與跨裝置還原</h2>
-        <p style="font-size:12.5px;color:var(--muted)">換手機或清快取前可複製下方存檔碼保存；貼上舊存檔碼即可瞬間還原所有進度。</p>
+        <h2>存檔備份與跨裝置還原（.json 檔或存檔碼）</h2>
+        <div class="choice-list">
+          <button type="button" class="primary" data-act="download-json">⬇ 一鍵下載進度備份檔（.json）</button>
+          <button type="button" class="secondary" data-act="upload-json">⬆ 匯入 .json 備份檔還原</button>
+        </div>
+        <input type="file" id="json-file-input" accept="application/json,.json" class="hidden">
         <textarea id="save-code-input" class="save-code-box" readonly>${esc(encodeSave())}</textarea>
         <div class="choice-list">
-          <button type="button" class="secondary" data-act="copy-save">一鍵複製我的存檔碼</button>
+          <button type="button" class="secondary" data-act="copy-save">一鍵複製存檔碼</button>
           <button type="button" class="secondary" data-act="import-save">貼上存檔碼還原進度</button>
           <button type="button" class="secondary" data-act="reset-story-only">只重玩第一案劇情（保留 202 考點進度）</button>
           <button type="button" class="secondary" data-act="reset-all">清除全部本機進度（從頭開始）</button>
@@ -647,32 +1063,50 @@
   }
 
   function render() {
-    if (IS_STANDALONE) $('live-return').classList.add('hidden');
+    applyPreferences();
+    if (IS_STANDALONE && $('live-return')) $('live-return').classList.add('hidden');
     const stealthBtn = $('btn-stealth');
     if (stealthBtn) {
       stealthBtn.classList.toggle('active', !!state.stealth);
       stealthBtn.textContent = state.stealth ? '顯示華' : '隱身';
     }
+    const voiceBtn = $('btn-voice');
+    if (voiceBtn) {
+      const on = state.voiceEnabled && !state.stealth;
+      voiceBtn.classList.toggle('active', on);
+      voiceBtn.textContent = on ? '有聲' : '靜音';
+    }
     const brandEl = document.querySelector('.brand');
-    if (brandEl) brandEl.textContent = state.stealth ? 'iPAS 中級備考' : '數據偵探社';
+    if (brandEl) brandEl.textContent = state.stealth ? 'iPAS 數據分析筆記' : '數據偵探社';
 
-    const view = state.tab === 'sprint' ? renderSprint() : state.tab === 'case1' ? renderCase1() : renderHome();
+    const view = state.tab === 'sprint'
+      ? renderSprint()
+      : state.tab === 'case1'
+        ? renderCases()
+        : state.tab === 'labs'
+          ? renderLabs()
+          : renderHome();
+
     const gItem = currentGalleryItem(view.picId);
     const photoUrl = ASSET_BASE + gItem.file;
-    const photoPos = gItem.pos || '50% 16%';
-    const playVideoUrl = !state.stealth && state.motion && triggerVideoOnce && VIDEOS[triggerVideoOnce] ? VIDEOS[triggerVideoOnce] : null;
-    // Consume one-shot trigger so video plays once and doesn't boomerang-loop
+    const photoPos = gItem.pos || '50% 14%';
+    const allowAutoVideo = !state.stealth && state.motion && !state.dataSaver;
+    const playVideoUrl = !state.stealth && triggerVideoOnce && VIDEOS[triggerVideoOnce] && (triggerVideoOnce.startsWith('manual:') || allowAutoVideo)
+      ? VIDEOS[triggerVideoOnce.replace('manual:', '')]
+      : null;
     triggerVideoOnce = null;
 
     const mediaHtml = playVideoUrl
-      ? `<video class="stage-photo" src="${playVideoUrl}" poster="${photoUrl}" autoplay muted playsinline preload="auto" style="--photo-pos:${photoPos}" data-act="photo:${photoUrl}"></video>`
+      ? `<video class="stage-photo" src="${playVideoUrl}" poster="${photoUrl}" autoplay muted playsinline preload="metadata" style="--photo-pos:${photoPos}" data-act="photo:${photoUrl}"></video>`
       : `<img class="stage-photo" src="${photoUrl}" alt="${esc(view.speaker)}" style="--photo-pos:${photoPos}" data-act="photo:${photoUrl}">`;
 
     $('top-chapter').textContent = state.tab === 'sprint'
       ? `無縫連刷 · ${totalMastered()}/${BANK.totalPoints} 考點`
       : state.tab === 'case1'
-        ? (state.stealth ? '案例實作 · 分類與風險' : '第一案 · 不可能的交易')
-        : `全貌總覽 · ${totalMastered()}/${BANK.totalPoints} 考點`;
+        ? (state.stealth ? '案例實作（共 6 案）' : '六大案件與回顧牆')
+        : state.tab === 'labs'
+          ? '10 個資料鑑識實驗室'
+          : `全貌總覽 · ${totalMastered()}/${BANK.totalPoints} 考點`;
 
     $('app').innerHTML = `
       <div class="shell ${state.focusRead ? 'focus-read' : ''} ${state.stealth ? 'stealth' : ''}">
@@ -682,6 +1116,7 @@
             <div class="stage-actions">
               <button type="button" data-act="next-pic">換張華</button>
               <button type="button" data-act="play-once:${view.videoKey || 'private'}">▶ 播動作</button>
+              <button type="button" data-act="speak:${view.voiceKey || 'hello'}">🔊 聽華說</button>
               <button type="button" data-act="photo:${photoUrl}">放大</button>
             </div>
           </div>
@@ -696,26 +1131,165 @@
 
     $('bottom-bar').innerHTML = `
       <button type="button" class="${state.tab === 'home' ? 'active' : ''}" data-act="go-home">◇ 全貌</button>
-      <button type="button" class="${state.tab === 'sprint' ? 'active' : ''}" data-act="go-sprint">▶ 無縫連刷</button>
-      <button type="button" class="${state.tab === 'case1' ? 'active' : ''}" data-act="go-case1">◈ ${state.stealth ? '實作案例' : '第一案'}</button>
+      <button type="button" class="${state.tab === 'sprint' ? 'active' : ''}" data-act="go-sprint">▶ 連刷</button>
+      <button type="button" class="${state.tab === 'case1' ? 'active' : ''}" data-act="go-case1">◈ ${state.stealth ? '案例' : '案件'}</button>
+      <button type="button" class="${state.tab === 'labs' ? 'active' : ''}" data-act="go-labs">⚗ 實驗室</button>
     `;
+  }
+
+  function recordAnswer(chosenIdx) {
+    if (!currentQ || currentQ.picked !== null) return;
+    const letters = ['A', 'B', 'C', 'D'];
+    const correctIdx = letters.indexOf(currentQ.item.correct);
+    const ok = chosenIdx === correctIdx;
+    const now = Date.now();
+    const baseId = currentQ.item.baseId;
+    const isGuess = currentQ.confidence === 'guess';
+
+    currentQ.picked = chosenIdx;
+    currentQ.correct = ok;
+    state.totalSolved += 1;
+    sprintCountInSession += 1;
+    state.dailyLog[todayKey()] = (state.dailyLog[todayKey()] || 0) + 1;
+    if (state.sessionGoal > 0) {
+      state.sessionDone += 1;
+      if (ok) state.sessionRight += 1;
+    }
+
+    state.answeredItems[currentQ.item.id] = { correct: ok, at: now, guess: isGuess };
+    const prev = state.pointProgress[baseId] || { stage: 0, nextReviewAt: 0, lastItemId: null, wrongCount: 0, rightCount: 0, lastAt: 0 };
+
+    if (ok) {
+      state.streak += 1;
+      if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+      state.masteredPoints[baseId] = true;
+      prev.rightCount += 1;
+      prev.lastAt = now;
+      prev.lastItemId = currentQ.item.id;
+      prev.lastGuess = isGuess;
+
+      if (isGuess) {
+        // Guessed right: schedule next-day review, do not promote to long-term verified
+        prev.stage = Math.max(prev.stage, 1);
+        prev.nextReviewAt = now + DAY_MS;
+      } else if (currentQ.isDue || prev.stage >= 1 && (now - (prev.firstRightAt || now)) >= 5 * DAY_MS) {
+        // Independent delayed verification passed! Promote to stage 2 (14-day review)
+        prev.stage = 2;
+        prev.nextReviewAt = now + 14 * DAY_MS;
+      } else {
+        prev.stage = Math.max(prev.stage, 1);
+        prev.firstRightAt = prev.firstRightAt || now;
+        prev.nextReviewAt = now + 7 * DAY_MS;
+      }
+      state.pointProgress[baseId] = prev;
+      if (!isGuess) state.wrongQueue = state.wrongQueue.filter((id) => id !== baseId);
+      currentQ.huaMsg = STREAK_LINES[state.streak] || RIGHT_LINES[state.totalSolved % RIGHT_LINES.length];
+
+      if (state.streak > 0 && state.streak % 3 === 0) {
+        triggerVideoOnce = 'private';
+        playVoice('streak');
+      } else {
+        playVoice(state.totalSolved % 2 === 0 ? 'right1' : 'right2');
+      }
+    } else {
+      state.streak = 0;
+      prev.wrongCount += 1;
+      prev.lastAt = now;
+      prev.lastItemId = currentQ.item.id;
+      prev.lastGuess = false;
+      prev.nextReviewAt = now + DAY_MS;
+      state.pointProgress[baseId] = prev;
+      if (!state.wrongQueue.includes(baseId)) state.wrongQueue.push(baseId);
+      currentQ.huaMsg = WRONG_LINES[state.totalSolved % WRONG_LINES.length];
+      playVoice('wrong');
+    }
+    saveState();
+    render();
+  }
+
+  function advanceNextQuestion(forceBaseId) {
+    if (!forceBaseId && state.sessionGoal > 0 && state.sessionDone >= state.sessionGoal && !state.sessionFinished) {
+      state.sessionFinished = true;
+      saveState();
+      render();
+      scrollTop();
+      return;
+    }
+    const hit = MILESTONES.find((m) => state.totalSolved >= m.at && !state.unlockedMilestones[m.at]);
+    if (!forceBaseId && hit && state.pendingMilestone !== hit.at && !state.stealth) {
+      state.pendingMilestone = hit.at;
+      triggerVideoOnce = 'private';
+      playVoice('milestone');
+      saveState();
+      render();
+      scrollTop();
+      return;
+    }
+    state.pendingMilestone = null;
+    currentQ = pickNextQuestion(currentQ?.item?.id, forceBaseId);
+    saveState();
+    render();
+    scrollTop();
+  }
+
+  function downloadJsonBackup() {
+    if (typeof Blob === 'undefined' || typeof URL === 'undefined') return;
+    try {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hua-detective-backup-${todayKey()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      state.lastBackupPromptAt = state.totalSolved;
+      saveState();
+      render();
+    } catch {}
   }
 
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
-    const [cmd, a, b] = btn.dataset.act.split(':');
+    const parts = btn.dataset.act.split(':');
+    const [cmd, a, b] = parts;
 
     if (cmd === 'go-home') { state.tab = 'home'; state.pendingMilestone = null; saveState(); render(); scrollTop(); return; }
-    if (cmd === 'go-sprint') { startSprint(a !== undefined ? a : state.districtFilter); return; }
-    if (cmd === 'drawer-sprint') { $('drawer').close(); startSprint(a); return; }
-    if (cmd === 'set-filter') { startSprint(a); return; }
-    if (cmd === 'go-case1') { state.tab = 'case1'; state.pendingMilestone = null; saveState(); render(); scrollTop(); return; }
+    if (cmd === 'go-sprint') { startSprint(a !== undefined ? a : state.districtFilter, b !== undefined ? Number(b) : undefined); return; }
+    if (cmd === 'drawer-sprint') { $('drawer').close(); startSprint(a, 0); return; }
+    if (cmd === 'drawer-point') { $('drawer').close(); state.tab = 'sprint'; state.pendingMilestone = null; currentQ = pickNextQuestion(null, a); saveState(); render(); scrollTop(); return; }
+    if (cmd === 'set-filter') { startSprint(a, 0); return; }
+    if (cmd === 'go-case1') { state.tab = 'case1'; state.activeCase = 'case1'; state.pendingMilestone = null; saveState(); render(); scrollTop(); return; }
+    if (cmd === 'pick-case') { state.tab = 'case1'; state.activeCase = a; saveState(); render(); scrollTop(); return; }
+    if (cmd === 'go-labs') { state.tab = 'labs'; state.pendingMilestone = null; saveState(); render(); scrollTop(); return; }
+    if (cmd === 'pick-lab') { state.activeLabId = a; state.labChoice = 0; saveState(); render(); scrollTop(); return; }
+    if (cmd === 'lab-opt') { state.labChoice = Number(a); saveState(); render(); return; }
     if (cmd === 'toggle-focus') { state.focusRead = !state.focusRead; saveState(); render(); return; }
     if (cmd === 'toggle-stealth') { state.stealth = !state.stealth; saveState(); if ($('drawer').open) openHuaDrawer(); render(); return; }
+    if (cmd === 'toggle-voice') { state.voiceEnabled = !state.voiceEnabled; saveState(); if ($('drawer').open) openHuaDrawer(); render(); return; }
     if (cmd === 'toggle-motion') { state.motion = !state.motion; saveState(); openHuaDrawer(); render(); return; }
-    if (cmd === 'next-pic') { state.pinnedPic = null; state.picIdx = (state.picIdx + 1) % GALLERY.length; if (currentQ) currentQ.picId = GALLERY[state.picIdx].id; saveState(); render(); return; }
-    if (cmd === 'play-once') { triggerVideoOnce = a || 'private'; render(); return; }
+    if (cmd === 'toggle-datasaver') { state.dataSaver = !state.dataSaver; saveState(); openHuaDrawer(); render(); return; }
+    if (cmd === 'set-theme') { state.theme = a; saveState(); openHuaDrawer(); render(); return; }
+    if (cmd === 'set-font') { state.fontSize = a; saveState(); openHuaDrawer(); render(); return; }
+    if (cmd === 'set-mood') { state.moodFilter = a; state.picIdx = 0; saveState(); openHuaDrawer(); render(); return; }
+    if (cmd === 'fav-pic') {
+      const idx = state.favPics.indexOf(a);
+      if (idx >= 0) state.favPics.splice(idx, 1); else state.favPics.push(a);
+      saveState(); openHuaDrawer(); return;
+    }
+    if (cmd === 'next-pic') { state.pinnedPic = null; advancePhoto(); if (currentQ) currentQ.picId = currentGalleryItem().id; saveState(); render(); return; }
+    if (cmd === 'play-once') { triggerVideoOnce = 'manual:' + (a || 'private'); render(); return; }
+    if (cmd === 'speak') { playVoice(a || 'hello'); return; }
+    if (cmd === 'toggle-fav') {
+      state.bookmarks[a] = !state.bookmarks[a];
+      saveState(); render(); return;
+    }
+    if (cmd === 'set-conf' && currentQ) {
+      currentQ.confidence = a === 'guess' ? 'guess' : 'sure';
+      render(); return;
+    }
     if (cmd === 'pin-pic') {
       if (a === 'AUTO') { state.pinnedPic = null; }
       else if (state.pinnedPic === a) { $('photo-img').src = ASSET_BASE + galleryById(a).file; $('photo-modal').showModal(); return; }
@@ -731,6 +1305,9 @@
       saveState(); render(); scrollTop(); return;
     }
     if (cmd === 'photo') { $('photo-img').src = btn.dataset.act.slice(6); $('photo-modal').showModal(); return; }
+    if (cmd === 'download-json') { downloadJsonBackup(); return; }
+    if (cmd === 'dismiss-backup') { state.lastBackupPromptAt = state.totalSolved; saveState(); render(); return; }
+    if (cmd === 'upload-json') { const inp = $('json-file-input'); if (inp) inp.click(); return; }
 
     if (cmd === 'copy-save') {
       const code = encodeSave();
@@ -757,55 +1334,14 @@
     }
     if (cmd === 'reset-story-only') {
       state.case1Step = 0; state.case1Done = false; state.case1Answered = {};
+      state.activeCase = 'case1';
       state.tab = 'case1'; state.pendingMilestone = null;
       saveState(); $('drawer').close(); render(); scrollTop(); return;
     }
 
-    if (cmd === 'ans' && currentQ && currentQ.picked === null) {
-      const chosen = Number(a);
-      const letters = ['A', 'B', 'C', 'D'];
-      const correctIdx = letters.indexOf(currentQ.item.correct);
-      const ok = chosen === correctIdx;
-      currentQ.picked = chosen;
-      currentQ.correct = ok;
-      state.totalSolved += 1;
-      sprintCountInSession += 1;
-      state.answeredItems[currentQ.item.id] = { correct: ok, at: Date.now() };
-      if (ok) {
-        state.streak += 1;
-        if (state.streak > state.bestStreak) state.bestStreak = state.streak;
-        state.masteredPoints[currentQ.item.baseId] = true;
-        state.wrongQueue = state.wrongQueue.filter((id) => id !== currentQ.item.baseId);
-        currentQ.huaMsg = STREAK_LINES[state.streak] || RIGHT_LINES[state.totalSolved % RIGHT_LINES.length];
-        // Play a celebratory 6s video ONCE on streaks (3, 5, 8, 10...) without looping!
-        if (state.streak > 0 && state.streak % 3 === 0) triggerVideoOnce = 'private';
-      } else {
-        state.streak = 0;
-        if (!state.wrongQueue.includes(currentQ.item.baseId)) state.wrongQueue.push(currentQ.item.baseId);
-        currentQ.huaMsg = WRONG_LINES[state.totalSolved % WRONG_LINES.length];
-      }
-      saveState();
-      render();
-      return;
-    }
-
-    if (cmd === 'next-q') {
-      const hit = MILESTONES.find((m) => state.totalSolved >= m.at && !state.unlockedMilestones[m.at]);
-      if (hit && state.pendingMilestone !== hit.at && !state.stealth) {
-        state.pendingMilestone = hit.at;
-        triggerVideoOnce = 'private';
-        saveState();
-        render();
-        scrollTop();
-        return;
-      }
-      state.pendingMilestone = null;
-      currentQ = pickNextQuestion(currentQ?.item?.id);
-      saveState();
-      render();
-      scrollTop();
-      return;
-    }
+    if (cmd === 'ans') { recordAnswer(Number(a)); return; }
+    if (cmd === 'next-q') { advanceNextQuestion(null); return; }
+    if (cmd === 'same-point' && currentQ) { advanceNextQuestion(currentQ.item.baseId); return; }
 
     if (cmd === 'ms-pick') {
       const at = Number(a), idx = Number(b);
@@ -816,24 +1352,31 @@
     }
 
     if (cmd === 'c1-ans') {
-      state.case1Answered[a] = Number(b);
+      const cId = state.activeCase || 'case1';
+      if (cId === 'case1') state.case1Answered[a] = Number(b);
+      else getCaseState(cId).answered[a] = Number(b);
       saveState();
       render();
       return;
     }
 
     if (cmd === 'c1-prev') {
-      if (state.case1Step > 0) state.case1Step -= 1;
+      const cId = state.activeCase || 'case1';
+      if (cId === 'case1') { if (state.case1Step > 0) state.case1Step -= 1; }
+      else { const cs = getCaseState(cId); if (cs.step > 0) cs.step -= 1; }
       saveState(); render(); scrollTop(); return;
     }
 
     if (cmd === 'c1-next') {
-      if (state.case1Step < CASE1_STEPS.length - 1) {
-        state.case1Step += 1;
-        saveState(); render(); scrollTop();
+      const cId = state.activeCase || 'case1';
+      const cObj = getCaseObj(cId);
+      if (cId === 'case1') {
+        if (state.case1Step < cObj.steps.length - 1) { state.case1Step += 1; saveState(); render(); scrollTop(); }
+        else { state.case1Done = true; startSprint(cObj.nextFilter || 'L224', 0); }
       } else {
-        state.case1Done = true;
-        startSprint('L224');
+        const cs = getCaseState(cId);
+        if (cs.step < cObj.steps.length - 1) { cs.step += 1; saveState(); render(); scrollTop(); }
+        else { cs.done = true; startSprint(cObj.nextFilter || 'ALL', 0); }
       }
       return;
     }
@@ -851,10 +1394,73 @@
     }
   });
 
+  // Live keyword search inside Map drawer + JSON file import
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'map-search') {
+      const val = e.target.value;
+      const body = $('drawer-body');
+      body.innerHTML = renderMapBody(val);
+      const inp = $('map-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(val.length, val.length); }
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'json-file-input' && e.target.files && e.target.files[0]) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          if (!parsed || typeof parsed.totalSolved !== 'number') throw new Error('invalid');
+          state = Object.assign(freshState(), parsed);
+          currentQ = null;
+          saveState();
+          $('drawer').close();
+          render();
+          scrollTop();
+        } catch {
+          alert('備份檔格式不正確，請選擇先前下載的 .json 備份檔。');
+        }
+      };
+      reader.readAsText(e.target.files[0]);
+    }
+  });
+
+  // Desktop keyboard shortcuts: 1-4 / A-D answer, Enter/Space next, H hint, Esc stealth
+  document.addEventListener('keydown', (e) => {
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'Escape') {
+      if ($('drawer') && $('drawer').open) return;
+      if ($('photo-modal') && $('photo-modal').open) return;
+      state.stealth = !state.stealth;
+      saveState();
+      render();
+      return;
+    }
+    if (state.tab !== 'sprint' || state.pendingMilestone || state.sessionFinished || !currentQ) return;
+    const k = e.key.toLowerCase();
+    if (k === 'h') {
+      const box = $('hint-box');
+      if (box) box.open = !box.open;
+      return;
+    }
+    if (currentQ.picked === null) {
+      const map = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+      if (k in map && map[k] < currentQ.order.length) {
+        recordAnswer(currentQ.order[map[k]]);
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      advanceNextQuestion(null);
+    }
+  });
+
   $('btn-home').onclick = () => { state.tab = 'home'; state.pendingMilestone = null; saveState(); render(); scrollTop(); };
   $('btn-map').onclick = openMapDrawer;
   $('btn-hua').onclick = openHuaDrawer;
   if ($('btn-stealth')) $('btn-stealth').onclick = () => { state.stealth = !state.stealth; saveState(); render(); };
+  if ($('btn-voice')) $('btn-voice').onclick = () => { state.voiceEnabled = !state.voiceEnabled; saveState(); render(); };
   $('drawer-close').onclick = () => $('drawer').close();
   $('photo-close').onclick = () => $('photo-modal').close();
 
