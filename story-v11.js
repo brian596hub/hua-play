@@ -153,67 +153,6 @@
     { at: 200, stage: '穩定相伴 · 全破紀念', title: '★ 200 題大圓滿：下一段旅程', pic: 'g19', text: '你已經實戰完成 200 題了！華在海風與陽光裡把一張空白車票遞給你：「iPAS 只是我們一起走過的第一段大旅程。考完之後——想去日本旅行、想一起學日文、還是想開展新的人生，我都陪你。」', choices: [{ label: '「好，下一站我們一起去日本、一起學日文！」', reply: '華緊緊牽住你的手，笑得像盛夏陽光：「說定了。這輩子我都當你的專屬搭檔。」' }, { label: '「繼續刷完剩下的變式題，目標滿分過關！」', reply: '華大笑著靠過來：「好，陪你刷到你滿意為止！」' }] }
   ];
 
-  const CASE1_STEPS = [
-    {
-      id: 'brief', eyebrow: '序章速覽 · 第 1 步（看懂全貌）', title: '一份「99% 正確」的危險報告', pic: 'g02', video: 'arrival',
-      huaLine: '「整間辦公室都在等下班，只有你停下來問那份 99% 到底安不安全。走，我們直接看原始資料。」',
-      body: `<div class="card"><p><b>2035 年，數據之城。</b>你在企業負責 AI 專案整合，收到「曙光計畫金融審核模組」報告——封面寫著<b>「準確率 99%，建議明天全面上線」</b>，備註卻藏著「試行期間仍有異常交易未被攔截」。</p><p>你提出追查後，遇見獨立調查員<b>華</b>，一起用 <b>iPAS L22（分類評估）＋ L21（風險治理）</b>拆穿這份報告。</p></div><div class="evidence-box"><b>本案 3 大實戰目標（約 3 分鐘）</b>1. 拆穿 99% 準確率陷阱（Accuracy vs Recall）<br>2. 用 2×2 混淆矩陣揪出缺失的誤報數（FP / Precision）<br>3. 提出安全上線方案（暫緩 / 影子測試 / 人工覆核與回滾）</div>`,
-      nextLabel: '第 2 步：打開第一份原始證據 →'
-    },
-    {
-      id: 'ev1', eyebrow: '第一案 · 證據 1 / 3（L22402 分類模型評估）', title: '99% 的真相：原模型原始測試表', pic: 'g10', video: 'case',
-      huaLine: '「異常只占 1%，就算把全部交易都閉著眼睛判正常，準確率也有 99%。你看這張表。」',
-      table: `<table class="data-table"><thead><tr><th>真實狀況</th><th class="num">筆數</th><th class="num">模型判正常</th><th class="num">模型判異常</th></tr></thead><tbody><tr><td>正常交易</td><td class="num">990</td><td class="num">990</td><td class="num">0</td></tr><tr><td><b>異常交易</b></td><td class="num"><b>10</b></td><td class="num"><b>10（全漏！）</b></td><td class="num"><b>0</b></td></tr></tbody></table>`,
-      ask: '根據這張 1,000 筆原始測試表，下列哪個結論才站得住腳？',
-      options: [
-        '準確率高達 99%，足以證明模型能安全攔截異常交易',
-        '整體準確率 99%，但 10 筆異常召回率 0%，完全不能證明安全',
-        '樣本只有 10 筆異常，因此準確率一定是 0%'
-      ],
-      correct: 1,
-      why: 'Accuracy = 990÷1,000 = 99%，但異常 Recall = 0÷10 = 0%。類別極度不平衡時，只看整體準確率是考場最大陷阱！',
-      evidenceNote: '第一案證據一：原模型準確率 99%、異常召回率 0%，無法證明安全。',
-      nextLabel: '打開第二份證據：替代模型摘要 →'
-    },
-    {
-      id: 'ev2', eyebrow: '第一案 · 證據 2 / 3（L22402 混淆矩陣與精確率）', title: '抓到 2 筆，夠嗎？少了關鍵一格', pic: 'g11', video: 'lesson',
-      huaLine: '「社區林小姐剛打來說，有居民的轉職補助被異常交易消耗了。我們得看清楚替代模型到底改善多少、還缺什麼數字。」',
-      table: `<table class="data-table"><thead><tr><th>項目</th><th class="num">筆數</th></tr></thead><tbody><tr><td>真正異常 10 筆 → 模型抓到（TP） / 漏報（FN）</td><td class="num"><b>2 / 8</b></td></tr><tr><td>真正正常 990 筆 → 誤報成異常（FP）</td><td class="num"><b>未提供</b></td></tr></tbody></table>`,
-      ask: '根據工程師給的替代模型摘要，你能向審查會議回報什麼？',
-      options: [
-        '召回率 20%（2÷10），但因缺少正常交易誤報數（FP），無法計算精確率與總準確率',
-        '替代模型抓到 2 筆，所以新模型總準確率一定是 99.2%',
-        '漏掉 8 筆異常，代表召回率是 80%'
-      ],
-      correct: 0,
-      why: 'Recall = TP÷(TP+FN) = 2÷10 = 20%。精確率 Precision = TP÷(TP+FP)，沒給 FP 就絕對不能算精確率或總準確率！',
-      evidenceNote: '第一案證據二：替代模型召回率 20%，缺 FP/TN 無法算精確率，須補交完整混淆矩陣。',
-      nextLabel: '進入最終決策：市府上線方案 →'
-    },
-    {
-      id: 'ev3', eyebrow: '第一案 · 證據 3 / 3（L21203 AI 風險治理）', title: '下午要交的審查建議', pic: 'g05', video: 'private',
-      huaLine: '「市府原方案想今晚直接全面放行，還沒有停用、回滾跟申訴機制。這次由你拍板怎麼建議。」',
-      table: `<div class="evidence-box"><b>原上線方案風險點</b>• 今晚全面啟用 AI 自動審核，低風險直接放行<br>• 缺少異常停用、回滾與居民申訴覆核機制</div>`,
-      ask: '你和華應該提交哪一種具體的審查建議？',
-      options: [
-        '先全面啟用，等上線後有問題再慢慢修正',
-        '暫緩全面自動決策，改以現行人工審查或限範圍「影子測試」，並補齊監測、回滾與申訴機制',
-        '只要整體準確率維持 99%，就不需要人工覆核'
-      ],
-      correct: 1,
-      why: '高影響 AI 系統在驗證未完整前，應採暫緩或「影子測試（平行預測但不影響真實決策）」，並具備人工覆核、監控與回滾條件。',
-      evidenceNote: '第一案結案：市府 17:40 正式暫緩全面上線，並開啟第二案《消失的名單》線索。',
-      nextLabel: '第一案結案！立刻和華無縫連刷 L21＋L22 考點 →'
-    }
-  ];
-
-  function getAllCases() {
-    return [
-      { id: 'case1', num: 1, title: '第一案：不可能的交易', topic: 'L224', subtitle: '99% 陷阱與風險管控', steps: CASE1_STEPS, nextFilter: 'L224' },
-      ...(getMods().EXTRA_CASES || [])
-    ];
-  }
-
   const RIGHT_LINES = [
     '「漂亮！你專心解題的樣子真的超迷人。」',
     '「完全正確。看來出題的人想騙你，門都沒有。」',
@@ -273,6 +212,9 @@
       unlockedMilestones: {},
       pendingMilestone: null,
       activeCase: 'case1',
+      activeChapterNum: 1,
+      chapterPhase: 'open', // 'open' | 'play' | 'close'
+      storyCastFocus: 'cast', // 'cast' | 'hua'
       caseProgress: {},
       case1Step: 0,
       case1Done: false,
@@ -581,8 +523,12 @@
         <h1 class="scene-title">${state.stealth ? 'L21＋L22 考點總覽與練習' : '今天，和華一起拿下考點'}</h1>
 
         <div class="hero-actions">
-          <button type="button" class="hero-btn primary" data-act="go-sprint:ALL:0">
-            <b>▶ ${state.stealth ? '開始無縫連刷練習' : '開始和華無縫連刷（第 2 步直接開學）'}</b>
+          <button type="button" class="hero-btn primary" data-act="go-case1">
+            <b>◈ ${state.stealth ? '開始 22 章全考點實戰模式' : `故事模式：第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章（靠故事學完 202 考點）`}</b>
+            <small>6 大案件 × 22 個調查章節，邊破案邊把 202 個考點全部攻克</small>
+          </button>
+          <button type="button" class="hero-btn" data-act="go-sprint:ALL:0">
+            <b>▶ ${state.stealth ? '開始無縫連刷練習' : '開始和華無縫連刷（自由刷題／間隔複習）'}</b>
             <small>202 考點 · ${BANK.totalItems} 道變式題${!state.stealth && nextMilestone ? ` · 再 ${remainToNext} 題解鎖《${esc(nextMilestone.title)}》` : ''}</small>
           </button>
           <div class="quick-session-row" aria-label="上班族碎片時間模式">
@@ -787,47 +733,67 @@
     };
   }
 
-  function getCaseObj(id) {
-    const all = getAllCases();
-    return all.find((c) => c.id === id) || all[0];
+  function chapterTopicProgress(topicId) {
+    const tObj = BANK.topics.find((t) => t.id === topicId);
+    if (!tObj) return { done: 0, total: 0 };
+    const done = tObj.pointIds.filter((id) => state.masteredPoints[id]).length;
+    return { done, total: tObj.pointIds.length };
   }
-  function getCaseState(id) {
-    if (id === 'case1') return { step: state.case1Step, done: state.case1Done, answered: state.case1Answered };
-    if (!state.caseProgress[id]) state.caseProgress[id] = { step: 0, done: false, answered: {} };
-    return state.caseProgress[id];
+
+  function pickChapterQuestion(topicId, excludeItemId) {
+    if (!BANK.items.length) return null;
+    const list = BANK.items.filter((q) => q.topic === topicId);
+    if (!list.length) return pickNextQuestion(excludeItemId);
+    const unmastered = list.filter((q) => !state.masteredPoints[q.baseId] && q.id !== excludeItemId);
+    if (unmastered.length) return wrapQuestion(unmastered[0], false);
+    const unseen = list.filter((q) => !state.answeredItems[q.id] && q.id !== excludeItemId);
+    if (unseen.length) return wrapQuestion(unseen[0], false);
+    return wrapQuestion(list.find((q) => q.id !== excludeItemId) || list[0], false);
   }
 
   function renderCasesView() {
-    const allCases = getAllCases();
+    const mods = getMods();
+    const casesMeta = mods.CASES_META || [];
+    const chapters = mods.CHAPTERS_22 || [];
+    const castMap = mods.CAST || {};
+
+    if (!chapters.length) {
+      return {
+        picId: 'g02', videoKey: 'arrival', voiceKey: 'hello',
+        speaker: '華 · 六大案件故事模式', caption: '「正在展開六大案件與 22 個調查章節檔案…」',
+        html: '<div class="card"><p>載入 22 章全考點劇本中…</p></div>'
+      };
+    }
+
     const isWall = state.activeCase === 'wall';
-    const switcherHtml = `
-      <div class="filter-row" aria-label="切換案件">
-        ${allCases.map((c) => {
-          const cs = getCaseState(c.id);
-          return `<button type="button" class="filter-chip ${state.activeCase === c.id ? 'active' : ''}" data-act="pick-case:${c.id}">${cs.done ? '✓ ' : ''}第${c.num}案</button>`;
+    const curCh = chapters.find((c) => c.num === state.activeChapterNum) || chapters[0];
+    const activeCaseId = isWall ? 'wall' : (state.activeCase || curCh.caseId);
+
+    const caseSwitcherHtml = `
+      <div class="filter-row" aria-label="切換六大案件">
+        ${casesMeta.map((cm) => {
+          const chs = chapters.filter((x) => x.caseId === cm.id);
+          const allDone = chs.length > 0 && chs.every((x) => { const p = chapterTopicProgress(x.topic); return p.total > 0 && p.done >= p.total; });
+          return `<button type="button" class="filter-chip ${activeCaseId === cm.id ? 'active' : ''}" data-act="pick-case:${cm.id}">${allDone ? '✓ ' : ''}第${cm.num}案</button>`;
         }).join('')}
         <button type="button" class="filter-chip ${isWall ? 'active' : ''}" data-act="pick-case:wall">🗂 回顧牆</button>
       </div>
     `;
 
     if (isWall) {
-      const notes = [];
-      for (const c of allCases) {
-        const cs = getCaseState(c.id);
-        for (const st of c.steps) {
-          if (st.evidenceNote && cs.answered[st.id] === st.correct) notes.push({ caseTitle: c.title, note: st.evidenceNote });
-        }
-      }
+      const doneChapters = chapters.filter((x) => { const p = chapterTopicProgress(x.topic); return p.total > 0 && p.done >= p.total; });
       const unlockedMs = MILESTONES.filter((m) => state.unlockedMilestones[m.at]);
       return {
         picId: 'g14', videoKey: 'case', voiceKey: 'hello',
-        speaker: '華 · 案件回顧牆', caption: '「所有查出的證據與共同回憶都收在這裡。」',
+        speaker: '華 · 案件回顧牆', caption: '「22 個調查章節的破案紀錄與共同回憶都收在這裡。」',
         html: `
-          ${switcherHtml}
-          <h1 class="scene-title">案件線索與證據回顧牆</h1>
+          ${caseSwitcherHtml}
+          <h1 class="scene-title">六大案件 × 22 章破案回顧牆</h1>
           <div class="card">
-            <h2>已歸檔證據（${notes.length} 筆）</h2>
-            ${notes.length ? notes.map((n) => `<div class="evidence-box"><b>${esc(n.caseTitle)}</b>${esc(n.note)}</div>`).join('') : '<p style="color:var(--muted)">完成案件判讀後，線索會自動歸檔於此。</p>'}
+            <h2>已完成章節（${doneChapters.length} / 22 章 · ${totalMastered()} / ${BANK.totalPoints} 考點）</h2>
+            ${doneChapters.length
+              ? doneChapters.map((ch) => `<div class="story-row"><div><b>${esc(ch.title)}</b><small>${esc(ch.topic)} · ${esc(ch.closing.slice(0, 42))}…</small></div><button type="button" data-act="pick-chapter:${ch.num}">重溫</button></div>`).join('')
+              : '<p style="color:var(--muted)">完成任一章節的所有考點後，結案紀錄會自動歸檔於此。</p>'}
           </div>
           <div class="card">
             <h2>共同回憶紀錄（${unlockedMs.length} 段）</h2>
@@ -840,49 +806,133 @@
       };
     }
 
-    const cObj = getCaseObj(state.activeCase);
-    const cs = getCaseState(cObj.id);
-    const idx = Math.min(cs.step, cObj.steps.length - 1);
-    const st = cObj.steps[idx];
-    const picked = cs.answered[st.id];
-    const isQuiz = !!st.ask;
-    const isRight = isQuiz && picked === st.correct;
-    const pct = Math.round(((idx + 1) / cObj.steps.length) * 100);
+    const caseObj = casesMeta.find((c) => c.id === activeCaseId) || casesMeta[0];
+    const caseChapters = chapters.filter((c) => c.caseId === caseObj.id);
+    const ch = caseChapters.find((c) => c.num === state.activeChapterNum) || caseChapters[0];
+    const prog = chapterTopicProgress(ch.topic);
+    const castInfo = ch.cast && castMap[ch.cast] ? castMap[ch.cast] : null;
+    const useCastStage = !!castInfo && state.storyCastFocus !== 'hua';
 
-    return {
-      picId: st.pic || 'g10', videoKey: st.video || 'case', voiceKey: isRight ? 'right2' : 'hello',
-      speaker: `華 · ${cObj.title}`, caption: st.huaLine,
-      html: `
-        ${switcherHtml}
-        <div class="eyebrow">${esc(st.eyebrow)}（${pct}%）</div>
-        <h1 class="scene-title">${esc(st.title)}</h1>
-        ${st.body || ''}
-        ${st.table ? `<div class="card">${st.table}</div>` : ''}
-        ${isQuiz ? `
-          <div class="card">
-            <div class="question-stem">${esc(st.ask)}</div>
-            <div class="choice-list">
-              ${st.options.map((opt, i) => {
+    const chapterStripHtml = `
+      <div class="filter-row" aria-label="切換本章調查節">
+        ${caseChapters.map((x) => {
+          const p = chapterTopicProgress(x.topic);
+          return `<button type="button" class="filter-chip ${x.num === ch.num ? 'active' : ''}" data-act="pick-chapter:${x.num}">${p.done >= p.total && p.total > 0 ? '✓ ' : ''}第${String(x.num).padStart(2, '0')}章 ${esc(x.short)} (${p.done}/${p.total})</button>`;
+        }).join('')}
+      </div>
+    `;
+
+    // Phase 2: Playing the chapter's real topic points inside Story Mode!
+    if (state.chapterPhase === 'play') {
+      if (!bankLoaded) {
+        return {
+          picId: ch.pic, castPhoto: useCastStage ? castInfo : null, videoKey: ch.video, voiceKey: 'hello',
+          speaker: useCastStage ? `${castInfo.name} · ${castInfo.role}` : `華 · ${caseObj.title}`,
+          caption: ch.huaOpen,
+          html: `${caseSwitcherHtml}${chapterStripHtml}<div class="card"><p>載入本章考點中…</p></div>`
+        };
+      }
+      if (!currentQ || currentQ.item.topic !== ch.topic) currentQ = pickChapterQuestion(ch.topic, null);
+      const q = currentQ.item;
+      const letters = ['A', 'B', 'C', 'D'];
+      const correctIndex = letters.indexOf(q.correct);
+      const isStarred = !!state.bookmarks[q.baseId];
+      const pInfo = state.pointProgress[q.baseId];
+
+      return {
+        picId: ch.pic,
+        castPhoto: useCastStage ? castInfo : null,
+        videoKey: currentQ.picked === null ? ch.video : currentQ.correct ? 'private' : 'lesson',
+        voiceKey: currentQ.picked === null ? 'hello' : currentQ.correct ? 'right1' : 'wrong',
+        speaker: useCastStage ? `${castInfo.name} · ${castInfo.role}` : (currentQ.picked === null ? `華 · 第 ${String(ch.num).padStart(2, '0')} 章調查中` : currentQ.correct ? '華 · 心動誇獎' : '華 · 陪你拆題'),
+        caption: currentQ.picked === null ? ch.huaOpen : currentQ.huaMsg,
+        html: `
+          ${caseSwitcherHtml}
+          <div class="sprint-bar">
+            <span><b>第${String(ch.num).padStart(2, '0')}章</b> · ${esc(ch.topic)} · 進度 <b>${prog.done}/${prog.total}</b></span>
+            <div style="display:flex;gap:4px">
+              <button type="button" class="scope-toggle" data-act="ch-open">回開場</button>
+              ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="scope-toggle" data-act="ch-close">看結案</button>' : ''}
+            </div>
+          </div>
+          <div class="card" style="margin-top:0">
+            <div class="q-tools-row">
+              <span class="q-point-tag">線索考點：${esc(q.name)}</span>
+              <div class="q-mini-btns">
+                ${q.lesson ? `<button type="button" id="btn-hint-toggle" class="mini-pill ${currentQ.hintOpen ? 'teal-on' : ''}" data-act="toggle-hint">💡 提示</button>` : ''}
+                <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？用猜的</button>
+                <button type="button" id="btn-star-toggle" class="mini-pill ${isStarred ? 'on' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★' : '☆'}</button>
+              </div>
+            </div>
+            <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}</div>
+            <div class="question-stem">${esc(q.ask)}</div>
+            <div class="choice-list" id="sprint-choices">
+              ${currentQ.order.map((origIdx, dispIdx) => {
+                const labelLetter = letters[dispIdx];
                 let cls = '';
-                if (picked !== undefined) {
-                  if (i === st.correct) cls = 'correct';
-                  else if (i === picked) cls = 'wrong';
+                if (currentQ.picked !== null) {
+                  if (origIdx === correctIndex) cls = 'correct';
+                  else if (origIdx === currentQ.picked) cls = 'wrong';
                 }
-                return `<button type="button" class="choice-btn ${cls}" data-act="c1-ans:${st.id}:${i}">${esc(opt)}</button>`;
+                return `<button type="button" class="choice-btn ${cls}" data-orig="${origIdx}" data-act="ans:${origIdx}"${currentQ.picked !== null ? ' disabled' : ''}><b>${labelLetter}.</b> ${esc(q.options[origIdx])}</button>`;
               }).join('')}
             </div>
-            ${picked !== undefined ? `
-              <div class="feedback ${isRight ? '' : 'warn'}">
-                <b>${isRight ? '✓ 證據判讀命中！' : '✕ 差一點，再看一眼表格（可直接重選）'}</b>
-                ${esc(st.why)}
-              </div>
-              ${isRight && st.evidenceNote ? `<div class="evidence-box"><b>已收入案件回顧牆</b>${esc(st.evidenceNote)}</div>` : ''}
-            ` : ''}
+            <div id="sprint-result-slot">${currentQ.picked !== null ? buildFeedbackHTML(q, currentQ.correct, currentQ.confidence === 'guess', pInfo) : ''}</div>
           </div>
-        ` : ''}
+        `
+      };
+    }
+
+    // Phase 3: Chapter Closing Narrative + Hua Romance Beat + Next Chapter!
+    if (state.chapterPhase === 'close') {
+      const nextCh = chapters.find((x) => x.num === ch.num + 1);
+      return {
+        picId: ch.pic,
+        castPhoto: null, // Closing romance beat always features Hua!
+        videoKey: 'private',
+        voiceKey: 'milestone',
+        speaker: `華 · 第 ${String(ch.num).padStart(2, '0')} 章結案`,
+        caption: ch.huaClose,
+        html: `
+          ${caseSwitcherHtml}
+          ${chapterStripHtml}
+          <div class="milestone-card">
+            <div class="eyebrow">★ 第 ${String(ch.num).padStart(2, '0')} 章破案 · ${esc(caseObj.title)}（${esc(caseObj.stage)}）</div>
+            <h2>${esc(ch.title)}</h2>
+            <p>${esc(ch.closing)}</p>
+            ${!state.stealth ? `<div class="dialogue hua"><span class="speaker">華</span><br>${esc(ch.huaClose)}</div>` : ''}
+            <div class="evidence-box"><b>本章能力證據（${esc(ch.topic)}）</b>已完成 <b>${prog.done} / ${prog.total}</b> 個追蹤考點（已自動排入 7 天後換題獨立驗證）。</div>
+          </div>
+          <div class="sticky-next">
+            ${nextCh
+              ? `<button type="button" class="primary" data-act="ch-next-chapter">進入第 ${String(nextCh.num).padStart(2, '0')} 章：${esc(nextCh.short)} →</button>`
+              : '<button type="button" class="primary" data-act="go-sprint:ALL:0">全 22 章破關！進入考前連刷衝刺 →</button>'}
+            <button type="button" class="secondary" data-act="ch-start">再練本章</button>
+          </div>
+        `
+      };
+    }
+
+    // Phase 1: Chapter Story Opening + Full Learning Map!
+    return {
+      picId: ch.pic,
+      castPhoto: useCastStage ? castInfo : null,
+      videoKey: ch.video || 'case',
+      voiceKey: 'hello',
+      speaker: useCastStage ? `${castInfo.name} · ${castInfo.role}` : `華 · ${caseObj.title}`,
+      caption: ch.huaOpen,
+      html: `
+        ${caseSwitcherHtml}
+        ${chapterStripHtml}
+        <div class="eyebrow">${esc(ch.scene)}</div>
+        <h1 class="scene-title">${esc(ch.title)}</h1>
+        <div class="card">
+          <p>${esc(ch.opening)}</p>
+          <div class="evidence-box"><b>本章學習全貌（${esc(ch.topic)} · 已完成 ${prog.done}/${prog.total} 考點）</b>${esc(ch.goal)}</div>
+        </div>
         <div class="sticky-next">
-          ${idx > 0 ? '<button type="button" class="secondary" data-act="c1-prev">← 上一步</button>' : ''}
-          ${(!isQuiz || isRight) ? `<button type="button" class="primary" data-act="c1-next">${esc(st.nextLabel)}</button>` : ''}
+          <button type="button" class="primary" data-act="ch-start">${prog.done > 0 && prog.done < prog.total ? `繼續本章調查（剩 ${prog.total - prog.done} 個考點）→` : `開始本章調查（共 ${prog.total} 個考點）→`}</button>
+          ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="secondary" data-act="ch-close">看結案劇情</button>' : ''}
         </div>
       `
     };
@@ -1118,10 +1168,11 @@
     if (root) root.classList.toggle('stealth', !!state.stealth);
 
     const gItem = currentGalleryItem(view.picId);
-    const photoUrl = ASSET_BASE + gItem.file;
-    const photoPos = gItem.pos || '50% 14%';
-    const allowAutoVideo = !state.stealth && state.motion && !state.dataSaver;
-    const playVideoUrl = !state.stealth && triggerVideoOnce && (triggerVideoOnce.startsWith('manual:') || allowAutoVideo)
+    const castPhoto = !state.stealth && view.castPhoto ? view.castPhoto : null;
+    const photoUrl = ASSET_BASE + (castPhoto ? castPhoto.file : gItem.file);
+    const photoPos = (castPhoto ? castPhoto.pos : gItem.pos) || '50% 14%';
+    const allowAutoVideo = !state.stealth && !castPhoto && state.motion && !state.dataSaver;
+    const playVideoUrl = !state.stealth && !castPhoto && triggerVideoOnce && (triggerVideoOnce.startsWith('manual:') || allowAutoVideo)
       ? VIDEOS[triggerVideoOnce.replace('manual:', '')]
       : null;
     triggerVideoOnce = null;
@@ -1144,7 +1195,7 @@
       }
     }
 
-    if ($('stage-speaker')) $('stage-speaker').textContent = `${view.speaker} · ${gItem.label}`;
+    if ($('stage-speaker')) $('stage-speaker').textContent = castPhoto ? `${castPhoto.name} · ${castPhoto.role}` : `${view.speaker} · ${gItem.label}`;
     if ($('stage-text')) $('stage-text').textContent = view.caption;
     if ($('btn-stage-play') && $('btn-stage-play').dataset) $('btn-stage-play').dataset.act = 'play-once:' + (view.videoKey || 'private');
     if ($('btn-stage-speak') && $('btn-stage-speak').dataset) $('btn-stage-speak').dataset.act = 'speak:' + (view.voiceKey || 'hello');
@@ -1269,6 +1320,34 @@
   }
 
   function advanceNextQuestion(forceBaseId) {
+    // Story Mode (22-Chapter full learning): stay inside chapter topic until all points mastered -> auto-close!
+    if (state.tab === 'case1' && state.chapterPhase === 'play') {
+      const chapters = getMods().CHAPTERS_22 || [];
+      const ch = chapters.find((c) => c.num === state.activeChapterNum) || chapters[0];
+      if (ch && !forceBaseId) {
+        const prog = chapterTopicProgress(ch.topic);
+        if (prog.total > 0 && prog.done >= prog.total) {
+          state.chapterPhase = 'close';
+          playVoice('milestone');
+          saveState();
+          renderStory();
+          scrollTop();
+          return;
+        }
+        currentQ = pickChapterQuestion(ch.topic, currentQ?.item?.id);
+        saveState();
+        renderStory();
+        scrollTop();
+        return;
+      }
+      if (forceBaseId) {
+        currentQ = pickNextQuestion(currentQ?.item?.id, forceBaseId);
+        saveState();
+        renderStory();
+        scrollTop();
+        return;
+      }
+    }
     if (!forceBaseId && state.sessionGoal > 0 && state.sessionDone >= state.sessionGoal && !state.sessionFinished) {
       state.sessionFinished = true;
       saveState();
@@ -1347,18 +1426,62 @@
     if (cmd === 'toggle-filter-bar') { state.showFilterBar = !state.showFilterBar; saveState(); renderStory(); return; }
     if (cmd === 'set-filter') { state.showFilterBar = false; startSprint(a, 0); return; }
     if (cmd === 'go-case1') {
-      state.tab = 'case1'; state.activeCase = 'case1'; state.pendingMilestone = null;
+      state.tab = 'case1'; state.pendingMilestone = null;
+      if (state.activeCase === 'wall') state.activeCase = 'case1';
       saveState(); renderStory(); scrollTop();
       ensureLabsLoaded().then(() => { if (state.tab === 'case1') renderStory(); });
       return;
     }
     if (cmd === 'pick-case') {
-      state.tab = 'case1'; state.activeCase = a; saveState();
-      if (a !== 'case1' && !window.PLAY_MODULES) {
+      state.tab = 'case1'; state.activeCase = a; state.chapterPhase = 'open'; state.storyCastFocus = 'cast';
+      const chapters = getMods().CHAPTERS_22 || [];
+      const firstCh = chapters.find((c) => c.caseId === a);
+      if (firstCh) state.activeChapterNum = firstCh.num;
+      saveState();
+      if (!window.PLAY_MODULES) {
         renderStory();
-        ensureLabsLoaded().then(() => renderStory());
+        ensureLabsLoaded().then(() => {
+          const chs = getMods().CHAPTERS_22 || [];
+          const fc = chs.find((c) => c.caseId === a);
+          if (fc) state.activeChapterNum = fc.num;
+          renderStory();
+        });
       } else {
         renderStory(); scrollTop();
+      }
+      return;
+    }
+    if (cmd === 'pick-chapter') {
+      const n = Number(a);
+      const chapters = getMods().CHAPTERS_22 || [];
+      const ch = chapters.find((c) => c.num === n);
+      if (ch) { state.activeChapterNum = ch.num; state.activeCase = ch.caseId; }
+      state.chapterPhase = 'open'; state.storyCastFocus = 'cast';
+      saveState(); renderStory(); scrollTop(); return;
+    }
+    if (cmd === 'ch-start') {
+      state.chapterPhase = 'play';
+      const chapters = getMods().CHAPTERS_22 || [];
+      const ch = chapters.find((c) => c.num === state.activeChapterNum) || chapters[0];
+      if (!bankLoaded) {
+        saveState(); renderStory();
+        ensureBankLoaded().then(() => { if (ch) currentQ = pickChapterQuestion(ch.topic, null); renderStory(); });
+        return;
+      }
+      if (ch) currentQ = pickChapterQuestion(ch.topic, null);
+      saveState(); renderStory(); scrollTop(); return;
+    }
+    if (cmd === 'ch-open') { state.chapterPhase = 'open'; saveState(); renderStory(); scrollTop(); return; }
+    if (cmd === 'ch-close') { state.chapterPhase = 'close'; saveState(); renderStory(); scrollTop(); return; }
+    if (cmd === 'ch-next-chapter') {
+      const chapters = getMods().CHAPTERS_22 || [];
+      const nextCh = chapters.find((c) => c.num === (state.activeChapterNum || 1) + 1);
+      if (nextCh) {
+        state.activeChapterNum = nextCh.num;
+        state.activeCase = nextCh.caseId;
+        state.chapterPhase = 'open';
+        state.storyCastFocus = 'cast';
+        saveState(); renderStory(); scrollTop();
       }
       return;
     }
@@ -1408,6 +1531,15 @@
       return;
     }
     if (cmd === 'next-pic') {
+      if (state.tab === 'case1') {
+        const chapters = getMods().CHAPTERS_22 || [];
+        const ch = chapters.find((c) => c.num === state.activeChapterNum);
+        const hasCast = !!(ch && ch.cast && getMods().CAST?.[ch.cast]);
+        if (hasCast) {
+          state.storyCastFocus = state.storyCastFocus === 'hua' ? 'cast' : 'hua';
+          saveState(); renderStory(); return;
+        }
+      }
       state.pinnedPic = null; advancePhoto();
       const g = currentGalleryItem();
       if (currentQ) currentQ.picId = g.id;
@@ -1483,32 +1615,6 @@
     if (cmd === 'next-q') { advanceNextQuestion(null); return; }
     if (cmd === 'same-point' && currentQ) { advanceNextQuestion(currentQ.item.baseId); return; }
     if (cmd === 'ms-pick') { state.unlockedMilestones[Number(a)] = { choiceIdx: Number(b) }; saveState(); renderStory(); return; }
-
-    if (cmd === 'c1-ans') {
-      const cId = state.activeCase || 'case1';
-      if (cId === 'case1') state.case1Answered[a] = Number(b);
-      else getCaseState(cId).answered[a] = Number(b);
-      saveState(); renderStory(); return;
-    }
-    if (cmd === 'c1-prev') {
-      const cId = state.activeCase || 'case1';
-      if (cId === 'case1') { if (state.case1Step > 0) state.case1Step -= 1; }
-      else { const cs = getCaseState(cId); if (cs.step > 0) cs.step -= 1; }
-      saveState(); renderStory(); scrollTop(); return;
-    }
-    if (cmd === 'c1-next') {
-      const cId = state.activeCase || 'case1';
-      const cObj = getCaseObj(cId);
-      if (cId === 'case1') {
-        if (state.case1Step < cObj.steps.length - 1) { state.case1Step += 1; saveState(); renderStory(); scrollTop(); }
-        else { state.case1Done = true; startSprint(cObj.nextFilter || 'L224', 0); }
-      } else {
-        const cs = getCaseState(cId);
-        if (cs.step < cObj.steps.length - 1) { cs.step += 1; saveState(); renderStory(); scrollTop(); }
-        else { cs.done = true; startSprint(cObj.nextFilter || 'ALL', 0); }
-      }
-      return;
-    }
     if (cmd === 'reset-all') {
       if (confirm('要清除這台裝置上的所有試玩與連刷紀錄嗎？')) {
         state = freshState(); currentQ = null; sprintCountInSession = 0;
