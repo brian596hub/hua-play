@@ -22,6 +22,21 @@
     }
   };
 
+  const PHOTO_POS = {
+    formal: {
+      arrival: '48% 18%',
+      case: '45% 20%',
+      lesson: '31% 16%',
+      private: '50% 18%'
+    },
+    bare: {
+      arrival: '50% 16%',
+      case: '52% 16%',
+      lesson: '50% 18%',
+      private: '50% 16%'
+    }
+  };
+
   // Every 5 questions solved unlocks a high-impact Hua story milestone (derived from V1.1 & Story Bible V0.18).
   const MILESTONES = [
     {
@@ -249,6 +264,11 @@
   function getPhoto(scene) {
     const set = OUTFITS[state.outfit] || OUTFITS.formal;
     return set[scene] || set.arrival;
+  }
+
+  function getPhotoPos(scene) {
+    const set = PHOTO_POS[state.outfit] || PHOTO_POS.formal;
+    return set[scene] || set.arrival || '50% 20%';
   }
 
   function greetingByHour() {
@@ -598,6 +618,7 @@
     if (IS_STANDALONE) $('live-return').classList.add('hidden');
     const view = state.tab === 'sprint' ? renderSprint() : state.tab === 'case1' ? renderCase1() : renderHome();
     const photoUrl = getPhoto(view.photo);
+    const photoPos = getPhotoPos(view.photo);
 
     $('top-chapter').textContent = state.tab === 'sprint'
       ? `無縫連刷 · 已攻克 ${totalMastered()}/${BANK.totalPoints}`
@@ -609,7 +630,7 @@
       <div class="shell ${state.focusRead ? 'focus-read' : ''}">
         <aside class="stage-col" aria-label="華與目前場景">
           <div class="stage-photo-wrap">
-            <img class="stage-photo" src="${photoUrl}" alt="${esc(view.speaker)}">
+            <img class="stage-photo" src="${photoUrl}" alt="${esc(view.speaker)}" style="--photo-pos:${photoPos}" data-act="photo:${photoUrl}">
             <div class="stage-actions">
               <button type="button" data-act="toggle-focus">${state.focusRead ? '展開華' : '專注題目'}</button>
               <button type="button" data-act="photo:${photoUrl}">全畫面看華</button>
@@ -739,6 +760,65 @@
   $('btn-hua').onclick = openHuaDrawer;
   $('drawer-close').onclick = () => $('drawer').close();
   $('photo-close').onclick = () => $('photo-modal').close();
+
+  // PWA Service Worker & Home Screen install support
+  let deferredInstallPrompt = null;
+  const installBtn = $('btn-install');
+  const isInstalledStandalone = () =>
+    window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+  function updateInstallBtn() {
+    if (!installBtn) return;
+    installBtn.classList.toggle('hidden', isInstalledStandalone());
+  }
+
+  function openInstallGuide() {
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    $('drawer-title').textContent = '安裝到手機桌面';
+    $('drawer-body').innerHTML = `
+      <div class="card">
+        <h2>${isIOS ? 'iPhone / iPad（Safari）安裝步驟' : 'Android（Chrome / Edge）安裝步驟'}</h2>
+        ${isIOS ? `
+          <p>1. 點擊 Safari 下方（或上方）的<strong>「分享」</strong>圖示（方框加向上箭頭）。</p>
+          <p>2. 往下滑選擇<strong>「加入主畫面」</strong>，再按右上角<strong>「新增」</strong>。</p>
+        ` : `
+          <p>1. 點擊瀏覽器右上角<strong>「⋮」選單</strong>。</p>
+          <p>2. 選擇<strong>「新增至主畫面」</strong>→ 點選<strong>「安裝」</strong>（若只看到捷徑，請先重新整理頁面一次讓離線模組生效）。</p>
+        `}
+        <p style="color:var(--muted);font-size:13px">安裝後會以全螢幕 App 模式開啟，不再佔用網址列與分頁列空間。</p>
+      </div>
+    `;
+    $('drawer').showModal();
+  }
+
+  if (installBtn) {
+    updateInstallBtn();
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateInstallBtn();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      updateInstallBtn();
+    });
+    installBtn.onclick = async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch {}
+        deferredInstallPrompt = null;
+        updateInstallBtn();
+      } else {
+        openInstallGuide();
+      }
+    };
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 
   render();
 })();

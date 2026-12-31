@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "name": "數據偵探社｜與華一起破案與備考",
+  "short_name": "數據偵探社",
+  "description": "與華一起破解 2035 數據之城案件，無縫掌握 iPAS AI 中級 L21＋L22 考點。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1618",
+  "theme_color": "#101719",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
