@@ -116,11 +116,13 @@
     { id: 'leak', topic: 'L21301', title: '資料洩漏實驗：別讓模型偷看答案', scene: '比較「只用訓練集擬合」、「全資料先縮放（洩漏）」與「測試集重算」的差別。', options: ['只用訓練均值(正確)', '全資料均值(洩漏)', '測試個別擬合(錯誤)'] }
   ];
 
-  // Approved supporting cast portraits (waist-up shirtless portraits; 100% hidden in stealth mode)
-  // lin, guo, shen slots are reserved and cleanly fall back to Hua's matching scene photo until approved.
+  // All 5 approved supporting cast portraits (waist-up shirtless portraits; 100% hidden in stealth mode)
   const CAST = {
+    lin: { name: '林書宇', role: '28 歲 · 社區工作者', file: 'cast/lin.webp', pos: '50% 14%' },
     zhou: { name: '周明哲', role: '30 歲 · 現任資料工程師', file: 'cast/zhou.webp', pos: '50% 14%' },
-    chen: { name: '陳啟文', role: '34 歲 · 失蹤昔日搭檔', file: 'cast/chen.webp', pos: '50% 14%' }
+    chen: { name: '陳啟文', role: '34 歲 · 失蹤昔日搭檔', file: 'cast/chen.webp', pos: '50% 14%' },
+    guo: { name: '郭志遠', role: '42 歲 · 曙光計畫主管', file: 'cast/guo.webp', pos: '50% 14%' },
+    shen: { name: '沈教授', role: '50 歲 · 昔日恩師', file: 'cast/shen.webp', pos: '50% 14%' }
   };
 
   const CASES_META = [
@@ -157,7 +159,7 @@
     },
     {
       num: 3, caseId: 'case1', topic: 'L21203', short: '17:40審查拍板', title: '第 03 章：17:40 的審查拍板',
-      pic: 'g05', cast: null, video: 'private',
+      pic: 'g05', cast: 'guo', video: 'private',
       scene: '市府審查會議室 → 傍晚偵探社｜登場：你、華、郭志遠、林書宇',
       huaOpen: '「計畫主管郭志遠想今晚直接全面放行，還沒有停用、回滾跟申訴機制。我們用這 9 個 AI 風險治理考點擋下它！」',
       opening: '審查會議上，計畫主管郭志遠在績效壓力下力主全面自動放行。你與華聯手端出 99% 漏報表與 TCO 實算，主張暫緩全面自動決策、改採限範圍影子測試，並補齊分群公平稽核、異常回滾與居民申訴管道。',
@@ -169,7 +171,7 @@
     // 第二案（4 章 · 38 點）
     {
       num: 4, caseId: 'case2', topic: 'L22201', short: '消失的30戶', title: '第 04 章：不在報表上的 30 戶人家',
-      pic: 'g08', cast: null, video: 'case',
+      pic: 'g08', cast: 'lin', video: 'case',
       scene: '社區服務站 · 細雨午後｜登場：你、華、林書宇',
       huaOpen: '「林書宇剛核對完名單，這 30 戶都是符合資格的單親家長與轉職居民。系統組竟然想把沒同步到的收入全填成 0，快把這 10 個資料清理考點用上！」',
       opening: '你們拿著 1,030 人的灰線名單來到社區服務站。28 歲的社區工作者林書宇一眼認出許多常來求助的居民——他們遞交了完整文件，卻在報表裡徹底蒸發，還有人把未知缺失值 NULL 當成 0 處理。',
@@ -211,7 +213,7 @@
     // 第三案（4 章 · 34 點）
     {
       num: 8, caseId: 'case3', topic: 'L21101', short: '切碎的申訴文', title: '第 08 章：被切碎的申訴文字',
-      pic: 'g18', cast: null, video: 'case',
+      pic: 'g18', cast: 'lin', video: 'case',
       scene: '偵探社陽台與客廳｜登場：你、華、林書宇',
       huaOpen: '「系統把『不同意』裡的『不』當停用詞全刪了，把申訴全判成好評！先用這 10 個 NLP 考點修好文字前處理。」',
       opening: '調閱居民近一個月的文字申訴，你們發現情感分析把否定詞全數過濾掉，導致滿腹委屈的申訴全被歸類為「正面滿意」，連實體辨識（NER）都漏抓日期與單位。',
@@ -241,7 +243,7 @@
     },
     {
       num: 11, caseId: 'case3', topic: 'L21104', short: '雨聲裡的申訴', title: '第 11 章：雨聲裡的語音申訴',
-      pic: 'g21', cast: null, video: 'private',
+      pic: 'g21', cast: 'lin', video: 'private',
       scene: '偵探社客廳｜登場：你、華、林書宇',
       huaOpen: '「居民在大雨裡錄的申訴音檔背景太吵，系統直接整筆判無效！用這 7 個多模態 AI 考點幫他們把申訴救回來。」',
       opening: '多模態客服系統收到視障與高齡居民的雨夜語音＋單據照片，因音訊雜訊高或麥克風缺損，系統未做降級融合就直接退件。',
@@ -253,7 +255,7 @@
     // 第四案（4 章 · 50 點）
     {
       num: 12, caseId: 'case4', topic: 'L22101', short: '失真的平均數', title: '第 12 章：被極端值拉高的平均數',
-      pic: 'g11', cast: null, video: 'lesson',
+      pic: 'g11', cast: 'shen', video: 'lesson',
       scene: '大學圖書館檔案室 → 偵探社白板｜登場：你、華、昔日恩師沈教授',
       huaOpen: '「沈教授幫我們調出原始複本了！官方說『平均月收入大漲』，其實是被極端高收入拉高的，多數家庭的中位數根本沒動。來看這 13 個敘述統計考點！」',
       opening: '華的恩師沈教授拿出當年保存的原始評估報告。對照官方宣傳簡報，你一眼拆穿他們用算術平均數掩蓋嚴重右偏分布，刻意隱瞞中位數與四分位距（IQR）。',
@@ -273,7 +275,7 @@
     },
     {
       num: 14, caseId: 'case4', topic: 'L22103', short: '假設檢定真相', title: '第 14 章：當年原始評估報告的真相（上下回）',
-      pic: 'g10', cast: null, video: 'case',
+      pic: 'g10', cast: 'shen', video: 'case',
       scene: '偵探社白板與舊檔案桌｜登場：你、華、沈教授',
       huaOpen: '「這章有 19 個統計推論硬骨頭，是全案關鍵！同一批人卻硬算獨立樣本、拿十萬筆大樣本把 0.3 秒吹成重大突破——我們一次全部還原！」',
       opening: '原始評估報告拿著 p = 0.04 與 p = 0.008 宣稱成效驚人，卻把同一批 30 位審核員的前後數據硬套獨立檢定、誤解 95% 信賴區間定義、又用超大樣本掩蓋微不足道的 0.3 秒實務效應。',
@@ -283,7 +285,7 @@
     },
     {
       num: 15, caseId: 'case4', topic: 'L22303', short: '說謊的圖表', title: '第 15 章：會說謊的簡報圖表',
-      pic: 'g25', cast: null, video: 'private',
+      pic: 'g25', cast: 'lin', video: 'private',
       scene: '偵探社客廳 → 海邊散心｜登場：你、華、林書宇',
       huaOpen: '「把 Y 軸從 88% 截斷讓微小波動看起來像暴衝十倍！用這 6 個視覺化考點拆穿它，結束我帶你去海邊吹風！」',
       opening: '第四案收網簡報前，你們揪出官方宣傳冊截斷座標軸、用圓餅圖硬塞 15 類、儀表板鎖死分群下鑽與缺失標示等視覺誤導手法。',
@@ -347,7 +349,7 @@
     },
     {
       num: 21, caseId: 'case6', topic: 'L21202', short: '主管的抉擇', title: '第 21 章：計畫主管的抉擇與重整藍圖',
-      pic: 'g15', cast: null, video: 'case',
+      pic: 'g15', cast: 'guo', video: 'case',
       scene: '市府曙光計畫總部會議室｜登場：你、華、陳啟文、郭志遠、林書宇',
       huaOpen: '「郭志遠終於願意承擔責任，請我們協助重寫整套分階段導入與驗收停損藍圖。這 5 個導入規劃考點，幫整座城市定調！」',
       opening: '面對六案無懈可擊的證據與林書宇帶來的居民心聲，計畫主管郭志遠摘下眼鏡坦承自己在績效壓力下忘了停損，決定全面配合修正曙光計畫並補償受影響居民。',
