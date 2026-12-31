@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hua-play-v22';
+const CACHE_NAME = 'hua-play-v23';
 const CORE_ASSETS = [
   './',
   './index.html',
