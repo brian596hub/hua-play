@@ -18,6 +18,7 @@
   let bankLoaded = BANK.items.length > 0;
   let bankPromise = null;
   let labsPromise = null;
+  let gamesPromise = null;
 
   function hydrateCompactBank(data) {
     if (!data || !Array.isArray(data.q)) return;
@@ -60,7 +61,23 @@
     return labsPromise;
   }
 
-  const getMods = () => window.PLAY_MODULES || { LABS: [], renderLabOutput: () => '', EXTRA_CASES: [] };
+  function ensureGamesLoaded() {
+    if (window.PLAY_GAMES) return Promise.resolve();
+    if (gamesPromise) return gamesPromise;
+    if (typeof document.createElement !== 'function' || !document.head) return Promise.resolve();
+    gamesPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = './play-games.js';
+      s.onload = () => resolve();
+      s.onerror = () => resolve();
+      document.head.appendChild(s);
+    });
+    return gamesPromise;
+  }
+
+  const getMods = () => window.PLAY_MODULES || { LABS: [], renderLabOutput: () => '', CAST: {}, CASES_META: [], CHAPTERS_22: [] };
+  const getGames = () => window.PLAY_GAMES || null;
+  const sfx = (kind) => { const g = getGames(); if (g && g.playSfx) g.playSfx(kind, !state.stealth && state.voiceEnabled); };
 
   // 26 distinct Hua photos (gallery-thumb/ for drawer, gallery/ for main stage & zoom)
   const GALLERY = [
@@ -107,7 +124,11 @@
     right2: ASSET_BASE + 'voice/right2.mp3',
     wrong: ASSET_BASE + 'voice/wrong.mp3',
     streak: ASSET_BASE + 'voice/streak.mp3',
-    milestone: ASSET_BASE + 'voice/milestone.mp3'
+    milestone: ASSET_BASE + 'voice/milestone.mp3',
+    bonus1: ASSET_BASE + 'voice/bonus1.mp3',
+    bonus2: ASSET_BASE + 'voice/bonus2.mp3',
+    bonus3: ASSET_BASE + 'voice/bonus3.mp3',
+    bonus4: ASSET_BASE + 'voice/bonus4.mp3'
   };
 
   const MILESTONES = [
@@ -213,8 +234,19 @@
       pendingMilestone: null,
       activeCase: 'case1',
       activeChapterNum: 1,
-      chapterPhase: 'open', // 'open' | 'play' | 'close'
+      chapterPhase: 'open', // 'open' | 'play' | 'close' | 'spot' | 'boss'
       storyCastFocus: 'cast', // 'cast' | 'hua'
+      chatReplies: {},
+      activeChatId: 'chat1',
+      spotFound: {},
+      bossProgress: {},
+      miniMode: 'swipe',
+      swipeIdx: 0,
+      swipeScore: 0,
+      swipeLast: null,
+      matchSetIdx: 0,
+      matchSelTerm: null,
+      matchDone: [],
       caseProgress: {},
       case1Step: 0,
       case1Done: false,
@@ -228,7 +260,11 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return freshState();
-      return Object.assign(freshState(), JSON.parse(raw));
+      const loaded = Object.assign(freshState(), JSON.parse(raw));
+      // Always start cleanly on Home screen when reopening the app (never stuck on loading!)
+      loaded.tab = 'home';
+      loaded.pendingMilestone = null;
+      return loaded;
     } catch {
       return freshState();
     }
@@ -537,6 +573,10 @@
             <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:20"><b>20 分鐘</b><small>20 題</small></button>
             <button type="button" class="quick-session-btn" data-act="go-sprint:WEAK:5"><b>弱點急救</b><small>${wrongCount} 待補</small></button>
           </div>
+          <div style="display:flex;gap:6px">
+            ${!state.stealth ? `<button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:12.5px" data-act="go-chat">💬 華的私訊${unreadChatCount() > 0 ? `<span class="badge-dot">${unreadChatCount()}</span>` : ''}</button>` : ''}
+            <button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:12.5px" data-act="go-mini">🎮 30 秒小遊戲（快篩／連連看）</button>
+          </div>
           ${dueCount > 0 || favCount > 0 ? `
             <div style="display:flex;gap:6px">
               ${dueCount > 0 ? `<button type="button" class="secondary" style="flex:1;min-height:36px;padding:5px 8px;font-size:12px" data-act="go-sprint:DUE:5">↺ 到期驗證 (${dueCount})</button>` : ''}
@@ -709,17 +749,19 @@
           <div class="q-tools-row">
             <span class="q-point-tag">${prefix}${esc(q.name)}</span>
             <div class="q-mini-btns">
+              <button type="button" class="mini-pill" data-act="open-skills">⚡ 支援</button>
               ${q.lesson ? `<button type="button" id="btn-hint-toggle" class="mini-pill ${currentQ.hintOpen ? 'teal-on' : ''}" data-act="toggle-hint">💡 提示</button>` : ''}
               <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？用猜的</button>
               <button type="button" id="btn-star-toggle" class="mini-pill ${isStarred ? 'on' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★' : '☆'}</button>
             </div>
           </div>
-          <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}</div>
-          <div class="question-stem">${esc(q.ask)}</div>
+          <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
+          <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw)}</div>
           <div class="choice-list" id="sprint-choices">
             ${currentQ.order.map((origIdx, dispIdx) => {
               const labelLetter = letters[dispIdx];
               let cls = '';
+              if (currentQ.eliminated && currentQ.eliminated.includes(origIdx) && currentQ.picked === null) cls = 'eliminated';
               if (currentQ.picked !== null) {
                 if (origIdx === correctIndex) cls = 'correct';
                 else if (origIdx === currentQ.picked) cls = 'wrong';
@@ -783,18 +825,47 @@
     if (isWall) {
       const doneChapters = chapters.filter((x) => { const p = chapterTopicProgress(x.topic); return p.total > 0 && p.done >= p.total; });
       const unlockedMs = MILESTONES.filter((m) => state.unlockedMilestones[m.at]);
+      const baseItems = getGames()?.BASE_ITEMS || [];
       return {
         picId: 'g14', videoKey: 'case', voiceKey: 'hello',
-        speaker: '華 · 案件回顧牆', caption: '「22 個調查章節的破案紀錄與共同回憶都收在這裡。」',
+        speaker: '華 · 紅線證據牆與基地', caption: '「六大案件的紅線證據鏈與偵探社收藏，全都替你留著。」',
         html: `
           ${caseSwitcherHtml}
-          <h1 class="scene-title">六大案件 × 22 章破案回顧牆</h1>
+          <h1 class="scene-title">🗂 電影感紅線證據牆 & 偵探社基地</h1>
           <div class="card">
-            <h2>已完成章節（${doneChapters.length} / 22 章 · ${totalMastered()} / ${BANK.totalPoints} 考點）</h2>
-            ${doneChapters.length
-              ? doneChapters.map((ch) => `<div class="story-row"><div><b>${esc(ch.title)}</b><small>${esc(ch.topic)} · ${esc(ch.closing.slice(0, 42))}…</small></div><button type="button" data-act="pick-chapter:${ch.num}">重溫</button></div>`).join('')
-              : '<p style="color:var(--muted)">完成任一章節的所有考點後，結案紀錄會自動歸檔於此。</p>'}
+            <h2>數據之城六案紅線連線（已完成 ${doneChapters.length} / 22 章）</h2>
+            <div class="redline-board">
+              ${casesMeta.map((cm) => {
+                const chs = chapters.filter((x) => x.caseId === cm.id);
+                const doneCnt = chs.filter((x) => { const p = chapterTopicProgress(x.topic); return p.total > 0 && p.done >= p.total; }).length;
+                const lit = doneCnt > 0 || !!(state.bossProgress[cm.id]?.won);
+                return `
+                  <button type="button" class="redline-node ${lit ? 'lit' : ''}" data-act="pick-case:${cm.id}">
+                    <b>${lit ? '📌 ' : '○ '}第${cm.num}案 · ${esc(cm.title.split('：')[1] || cm.title)}</b>
+                    <small>${doneCnt}/${chs.length} 章${state.bossProgress[cm.id]?.won ? ' · ⚡Boss擊破' : ''}</small>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+            <div class="redline-link">━━ 99% 漏報 → 消失 30 人 → 第 42 條假規章 → 竄改統計 → 資料洩漏 → 華的秘密 ━━</div>
           </div>
+          ${!state.stealth && baseItems.length ? `
+            <div class="card">
+              <h2>偵探社基地收藏櫃（含 4 句華的隱藏彩蛋語音）</h2>
+              <div class="base-grid">
+                ${baseItems.map((it) => {
+                  const unlocked = state.totalSolved >= it.unlockSolved;
+                  return `
+                    <div class="base-item ${unlocked ? 'unlocked' : 'locked'}">
+                      <b>${it.icon} ${esc(it.name)}</b>
+                      <div style="font-size:11px;color:var(--muted);margin-top:2px">${unlocked ? esc(it.desc) : `累計解題 ${it.unlockSolved} 題解鎖`}</div>
+                      ${unlocked && it.voice ? `<button type="button" class="mini-pill on" style="margin-top:5px" data-act="speak:${it.voice}">🔊 聽彩蛋語音</button>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
           <div class="card">
             <h2>共同回憶紀錄（${unlockedMs.length} 段）</h2>
             ${unlockedMs.length ? unlockedMs.map((m) => {
@@ -817,10 +888,91 @@
       <div class="filter-row" aria-label="切換本章調查節">
         ${caseChapters.map((x) => {
           const p = chapterTopicProgress(x.topic);
-          return `<button type="button" class="filter-chip ${x.num === ch.num ? 'active' : ''}" data-act="pick-chapter:${x.num}">${p.done >= p.total && p.total > 0 ? '✓ ' : ''}第${String(x.num).padStart(2, '0')}章 ${esc(x.short)} (${p.done}/${p.total})</button>`;
+          return `<button type="button" class="filter-chip ${x.num === ch.num && state.chapterPhase !== 'spot' && state.chapterPhase !== 'boss' ? 'active' : ''}" data-act="pick-chapter:${x.num}">${p.done >= p.total && p.total > 0 ? '✓ ' : ''}第${String(x.num).padStart(2, '0')}章 ${esc(x.short)} (${p.done}/${p.total})</button>`;
         }).join('')}
+        <button type="button" class="filter-chip ${state.chapterPhase === 'spot' ? 'active' : ''}" data-act="open-spot">🔍 抓包假報告</button>
+        <button type="button" class="filter-chip ${state.chapterPhase === 'boss' ? 'active' : ''}" data-act="open-boss">⚡ 拍桌對質</button>
       </div>
     `;
+
+    // Interactive Spot-the-Lie Report Audit (#1)
+    if (state.chapterPhase === 'spot') {
+      const spot = getGames()?.SPOT_CASES?.[caseObj.id];
+      if (!spot) {
+        return { picId: ch.pic, videoKey: 'case', voiceKey: 'hello', speaker: '華 · 破綻抓包', caption: '「正在攤開假報告…」', html: `${caseSwitcherHtml}${chapterStripHtml}<div class="card"><p>載入抓包報告中…</p></div>` };
+      }
+      const found = state.spotFound[caseObj.id] || {};
+      const totalLies = spot.lines.filter((l) => l.lie).length;
+      const foundLies = spot.lines.filter((l) => l.lie && found[l.id]).length;
+      const allFound = foundLies >= totalLies;
+      return {
+        picId: ch.pic, castPhoto: useCastStage ? castInfo : null, videoKey: 'case', voiceKey: allFound ? 'streak' : 'hello',
+        speaker: `華 · 破綻抓包（${foundLies}/${totalLies}）`,
+        caption: allFound ? '「全部破綻都被你抓出來了！現在去審查會拍桌對質吧！」' : '「直接用手指點出這份文件裡說謊的那幾句！」',
+        html: `
+          ${caseSwitcherHtml}
+          ${chapterStripHtml}
+          <h1 class="scene-title">${esc(spot.title)}</h1>
+          <div class="card">
+            <p style="margin-top:0">${esc(spot.intro)}（已鎖定 <b>${foundLies} / ${totalLies}</b> 處破綻）</p>
+            ${spot.lines.map((ln) => {
+              const hit = !!found[ln.id];
+              const cls = hit ? (ln.lie ? 'stamped' : 'checked') : '';
+              return `
+                <button type="button" class="spot-line ${cls}" data-act="spot-tap:${caseObj.id}:${ln.id}">
+                  <div>${esc(ln.text)}</div>
+                  ${hit ? `<div class="stamp-badge">${ln.lie ? '🔍 破綻鎖定！' : '✓ 這句沒問題'}</div><div style="font-size:12px;margin-top:4px;color:var(--ink)">${esc(ln.note)}</div>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${allFound ? `<div class="sticky-next"><button type="button" class="primary" data-act="open-boss">⚡ 帶著證據去審查會拍桌對質 →</button></div>` : ''}
+        `
+      };
+    }
+
+    // Courtroom / Review Board Boss Confrontation (#2)
+    if (state.chapterPhase === 'boss') {
+      const boss = getGames()?.BOSS_BATTLES?.[caseObj.id];
+      if (!boss) {
+        return { picId: ch.pic, videoKey: 'case', voiceKey: 'hello', speaker: '華 · 審查會對質', caption: '「準備上場反駁！」', html: `${caseSwitcherHtml}${chapterStripHtml}<div class="card"><p>載入對質現場中…</p></div>` };
+      }
+      const bp = state.bossProgress[caseObj.id] || { round: 0, won: false, lastMsg: null, wrongMsg: null };
+      const hpPct = bp.won ? 0 : Math.max(0, Math.round(((boss.rounds.length - bp.round) / boss.rounds.length) * 100));
+      const rd = boss.rounds[Math.min(bp.round, boss.rounds.length - 1)];
+      return {
+        picId: ch.pic, castPhoto: null, videoKey: bp.won ? 'private' : 'case', voiceKey: bp.won ? 'streak' : 'hello',
+        speaker: bp.won ? '華 · 完美擊破！' : `對質中 · ${boss.boss}`,
+        caption: bp.won ? '「剛才拍桌反駁的氣場超帥！對手完全啞口無言。」' : '「別被對方的話術唬住，抽出正確的證據卡拍桌反駁！」',
+        html: `
+          ${caseSwitcherHtml}
+          ${chapterStripHtml}
+          <h1 class="scene-title">${esc(boss.title)}</h1>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted)">
+              <span>對手：<b>${esc(boss.boss)}</b></span>
+              <span>對方氣勢：<b>${hpPct}%</b></span>
+            </div>
+            <div class="boss-hp-wrap"><div class="boss-hp-fill" style="width:${hpPct}%"></div></div>
+            ${bp.won ? `
+              <div class="feedback"><b>⚡ 審查會對質大勝利！</b>${esc(bp.lastMsg || '對手氣勢歸零，已全面接受你與華的修正方案！')}</div>
+              <div class="sticky-next">
+                <button type="button" class="primary" data-act="pick-case:wall">查看紅線證據牆 →</button>
+                <button type="button" class="secondary" data-act="boss-reset:${caseObj.id}">再戰一次</button>
+              </div>
+            ` : `
+              <div class="eyebrow">第 ${bp.round + 1} / ${boss.rounds.length} 回合</div>
+              <div class="boss-claim">${esc(rd.claim)}</div>
+              <div class="choice-list">
+                ${rd.cards.map((cText, idx) => `<button type="button" class="choice-btn" data-act="boss-hit:${caseObj.id}:${idx}">⚡ 拍桌反駁：${esc(cText)}</button>`).join('')}
+              </div>
+              ${bp.lastMsg ? `<div class="feedback" style="margin-top:8px"><b>✓ 擊破成功！</b>${esc(bp.lastMsg)}</div>` : ''}
+              ${bp.wrongMsg ? `<div class="feedback warn" style="margin-top:8px"><b>華悄悄提醒（不扣分）</b>${esc(bp.wrongMsg)}</div>` : ''}
+            `}
+          </div>
+        `
+      };
+    }
 
     // Phase 2: Playing the chapter's real topic points inside Story Mode!
     if (state.chapterPhase === 'play') {
@@ -859,17 +1011,19 @@
             <div class="q-tools-row">
               <span class="q-point-tag">線索考點：${esc(q.name)}</span>
               <div class="q-mini-btns">
+                <button type="button" class="mini-pill" data-act="open-skills">⚡ 支援</button>
                 ${q.lesson ? `<button type="button" id="btn-hint-toggle" class="mini-pill ${currentQ.hintOpen ? 'teal-on' : ''}" data-act="toggle-hint">💡 提示</button>` : ''}
                 <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？用猜的</button>
                 <button type="button" id="btn-star-toggle" class="mini-pill ${isStarred ? 'on' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★' : '☆'}</button>
               </div>
             </div>
-            <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}</div>
-            <div class="question-stem">${esc(q.ask)}</div>
+            <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
+            <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw)}</div>
             <div class="choice-list" id="sprint-choices">
               ${currentQ.order.map((origIdx, dispIdx) => {
                 const labelLetter = letters[dispIdx];
                 let cls = '';
+                if (currentQ.eliminated && currentQ.eliminated.includes(origIdx) && currentQ.picked === null) cls = 'eliminated';
                 if (currentQ.picked !== null) {
                   if (origIdx === correctIndex) cls = 'correct';
                   else if (origIdx === currentQ.picked) cls = 'wrong';
@@ -1218,6 +1372,164 @@
     `;
   }
 
+  function unreadChatCount() {
+    const chats = getGames()?.HUA_CHATS || [];
+    return chats.filter((c) => state.totalSolved >= c.unlockAt && state.chatReplies[c.id] === undefined).length;
+  }
+
+  function renderStemHTML(text, highlight) {
+    const safe = esc(text);
+    if (!highlight) return safe;
+    return safe.replace(/(最可能|最適合|優先|不應|錯誤|不是|何者|主要|第一步|必|不能|風險|洩漏|假名|匿名|配對|獨立|LEFT|INNER|HAVING|WHERE|RAG|RMSE|MAE|Recall|Precision|F1|p\s*[=<])/gi, '<mark class="hl-kw">$1</mark>');
+  }
+
+  function openSkillsDrawer() {
+    const g = getGames();
+    if (!g) { ensureGamesLoaded().then(() => openSkillsDrawer()); return; }
+    const castMap = getMods().CAST || {};
+    $('drawer-title').textContent = '⚡ 呼叫偵探社夥伴實戰支援（免扣分）';
+    $('drawer-body').innerHTML = `
+      <div class="skill-grid">
+        ${g.CAST_SKILLS.map((sk) => {
+          const c = castMap[sk.id];
+          const imgHtml = !state.stealth && c ? `<img src="${ASSET_BASE + c.file}" alt="${esc(sk.name)}">` : '';
+          return `
+            <button type="button" class="skill-card" data-act="use-skill:${sk.id}">
+              ${imgHtml}
+              <div>
+                <b>${esc(sk.name)} · ${esc(sk.tag)}</b>
+                <small>${esc(sk.desc)}</small>
+              </div>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+    $('drawer').showModal();
+  }
+
+  function renderChatView() {
+    if (state.stealth) return renderHomeView();
+    const chats = getGames()?.HUA_CHATS || [];
+    if (!chats.length) {
+      return { picId: 'g02', videoKey: 'private', voiceKey: 'hello', speaker: '華 · 私訊聊天室', caption: '「正在讀取訊息紀錄…」', html: '<div class="card"><p>載入華的私訊中…</p></div>' };
+    }
+    const unlocked = chats.filter((c) => state.totalSolved >= c.unlockAt);
+    const active = unlocked.find((c) => c.id === state.activeChatId) || unlocked[0];
+    const pickedIdx = state.chatReplies[active.id];
+    return {
+      picId: active.pic || 'g02',
+      videoKey: 'private',
+      voiceKey: 'hello',
+      speaker: `華 · 私訊（${active.time}）`,
+      caption: pickedIdx !== undefined ? '「' + active.replies[pickedIdx].huaReply + '」' : '「看到訊息記得回我一下喔。」',
+      html: `
+        <div class="filter-row" aria-label="切換私訊主題">
+          ${chats.map((c) => {
+            const ok = state.totalSolved >= c.unlockAt;
+            const unread = ok && state.chatReplies[c.id] === undefined;
+            return `<button type="button" class="filter-chip ${c.id === active.id ? 'active' : ''}" ${ok ? `data-act="chat-pick:${c.id}"` : 'disabled'}>${ok ? (unread ? '● ' : '✓ ') + esc(c.title.slice(0, 6)) : `🔒${c.unlockAt}題`}</button>`;
+          }).join('')}
+        </div>
+        <div class="card">
+          <div class="eyebrow">💬 華的偵探社私訊 · ${esc(active.time)}</div>
+          <h2 style="margin-bottom:6px">${esc(active.title)}</h2>
+          <div class="chat-stream">
+            ${active.huaMsgs.map((m) => `<div class="chat-bubble hua"><b style="color:var(--gold);font-size:11.5px">華</b><br>${esc(m)}</div>`).join('')}
+            ${pickedIdx !== undefined ? `
+              <div class="chat-bubble me">${esc(active.replies[pickedIdx].label)}</div>
+              <div class="chat-bubble hua"><b style="color:var(--gold);font-size:11.5px">華</b><br>${esc(active.replies[pickedIdx].huaReply)}</div>
+            ` : ''}
+          </div>
+          ${pickedIdx === undefined ? `
+            <div class="choice-list" style="margin-top:10px">
+              ${active.replies.map((r, i) => `<button type="button" class="choice-btn" data-act="chat-reply:${active.id}:${i}">回覆：${esc(r.label)}</button>`).join('')}
+            </div>
+          ` : '<div class="evidence-box"><b>✓ 已收入共同回憶</b>繼續刷題解鎖更多華的日常私訊！</div>'}
+        </div>
+        <div class="sticky-next">
+          <button type="button" class="primary" data-act="go-case1">回故事模式繼續破案 →</button>
+          <button type="button" class="secondary" data-act="go-home">回首頁</button>
+        </div>
+      `
+    };
+  }
+
+  function renderMiniView() {
+    const g = getGames();
+    if (!g) {
+      return { picId: 'g11', videoKey: 'lesson', voiceKey: 'hello', speaker: '華 · 30 秒小遊戲', caption: '「正在準備快篩卡與連連看…」', html: '<div class="card"><p>載入小遊戲中…</p></div>' };
+    }
+    const modeTabs = `
+      <div class="filter-row">
+        <button type="button" class="filter-chip ${state.miniMode === 'swipe' ? 'active' : ''}" data-act="mini-mode:swipe">⚡ 30 秒真假快篩卡</button>
+        <button type="button" class="filter-chip ${state.miniMode === 'match' ? 'active' : ''}" data-act="mini-mode:match">🧩 4 組名詞連連看</button>
+      </div>
+    `;
+    if (state.miniMode === 'match') {
+      const sets = g.MATCH_SETS;
+      const setIdx = (state.matchSetIdx || 0) % sets.length;
+      const curSet = sets[setIdx];
+      const done = state.matchDone || [];
+      const allDone = done.length >= curSet.pairs.length;
+      // Deterministic shifted order for right column so it's not 1-to-1 straight across
+      const defOrder = [2, 0, 3, 1].filter((i) => i < curSet.pairs.length);
+      return {
+        picId: 'g11', videoKey: 'lesson', voiceKey: allDone ? 'streak' : 'hello',
+        speaker: `華 · 名詞連連看（${done.length}/${curSet.pairs.length}）`,
+        caption: allDone ? '「全數秒配成功！這手感超棒！」' : '「先點左邊術語，再點右邊白話解釋把它消掉！」',
+        html: `
+          ${modeTabs}
+          <div class="card">
+            <div class="eyebrow">${esc(curSet.title)}（已配對 ${done.length}/${curSet.pairs.length}）</div>
+            <div class="match-grid">
+              <div style="display:grid;gap:6px">
+                ${curSet.pairs.map((p, i) => `<button type="button" class="match-btn ${done.includes(i) ? 'matched' : state.matchSelTerm === i ? 'sel' : ''}" ${done.includes(i) ? 'disabled' : `data-act="match-term:${i}"`}>${esc(p.term)}</button>`).join('')}
+              </div>
+              <div style="display:grid;gap:6px">
+                ${defOrder.map((origI) => `<button type="button" class="match-btn ${done.includes(origI) ? 'matched' : ''}" ${done.includes(origI) ? 'disabled' : `data-act="match-def:${origI}"`}>${esc(curSet.pairs[origI].def)}</button>`).join('')}
+              </div>
+            </div>
+            ${allDone ? '<div class="feedback"><b>★ 本組全消完成！</b>點下方按鈕換下一組考點繼續挑戰！</div>' : ''}
+          </div>
+          <div class="sticky-next">
+            <button type="button" class="primary" data-act="match-set:${(setIdx + 1) % sets.length}">換下一組連連看 →</button>
+            <button type="button" class="secondary" data-act="go-home">回首頁</button>
+          </div>
+        `
+      };
+    }
+
+    const cards = g.SWIPE_CARDS;
+    const idx = (state.swipeIdx || 0) % cards.length;
+    const card = cards[idx];
+    const last = state.swipeLast;
+    return {
+      picId: 'g18', videoKey: 'case', voiceKey: last?.ok ? 'right1' : 'hello',
+      speaker: `華 · 真假快篩（連擊 ${state.swipeScore || 0}）`,
+      caption: last ? (last.ok ? '「秒判命中！反應超快！」' : '「差一點踩雷！看一眼原因就記住了。」') : '「30 秒快篩挑戰：這句話對還是錯？直覺秒選！」',
+      html: `
+        ${modeTabs}
+        <div class="card">
+          <div class="eyebrow">第 ${idx + 1} / ${cards.length} 張快篩卡 · 目前答對 ${state.swipeScore || 0} 題</div>
+          <div class="question-stem">${esc(card.q)}</div>
+          ${!last ? `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+              <button type="button" class="primary" data-act="swipe-ans:true">✓ 正確（說得對）</button>
+              <button type="button" class="secondary" style="border-color:var(--warn);color:var(--warn)" data-act="swipe-ans:false">✕ 陷阱（說謊！）</button>
+            </div>
+          ` : `
+            <div class="feedback ${last.ok ? '' : 'warn'}">
+              <b>${last.ok ? '✓ 秒判正確！' : '✕ 差一點踩雷！'}</b>
+              ${esc(card.why)}
+            </div>
+          `}
+        </div>
+        ${last ? `<div class="sticky-next"><button type="button" class="primary" data-act="swipe-next">下一張快篩卡 →</button><button type="button" class="secondary" data-act="go-home">回首頁</button></div>` : ''}
+      `
+    };
+  }
+
   function renderStory() {
     ensureShellMounted();
     const view = state.tab === 'sprint'
@@ -1226,7 +1538,11 @@
         ? renderCasesView()
         : state.tab === 'labs'
           ? renderLabsView()
-          : renderHomeView();
+          : state.tab === 'chat'
+            ? renderChatView()
+            : state.tab === 'mini'
+              ? renderMiniView()
+              : renderHomeView();
     syncChromeAndStage(view);
     $('story-col').innerHTML = view.html;
   }
@@ -1280,8 +1596,10 @@
 
       if (state.streak > 0 && state.streak % 3 === 0) {
         triggerVideoOnce = 'private';
+        sfx('streak');
         playVoice('streak');
       } else {
+        sfx('ok');
         playVoice(state.totalSolved % 2 === 0 ? 'right1' : 'right2');
       }
     } else {
@@ -1294,6 +1612,7 @@
       state.pointProgress[baseId] = prev;
       if (!state.wrongQueue.includes(baseId)) state.wrongQueue.push(baseId);
       currentQ.huaMsg = WRONG_LINES[state.totalSolved % WRONG_LINES.length];
+      sfx('wrong');
       playVoice('wrong');
     }
     saveState();
@@ -1615,6 +1934,117 @@
     if (cmd === 'next-q') { advanceNextQuestion(null); return; }
     if (cmd === 'same-point' && currentQ) { advanceNextQuestion(currentQ.item.baseId); return; }
     if (cmd === 'ms-pick') { state.unlockedMilestones[Number(a)] = { choiceIdx: Number(b) }; saveState(); renderStory(); return; }
+
+    // === 30x Gamification Handlers ===
+    if (cmd === 'go-chat') {
+      state.tab = 'chat'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop();
+      if (!getGames()) ensureGamesLoaded().then(() => { if (state.tab === 'chat') renderStory(); });
+      return;
+    }
+    if (cmd === 'chat-pick') { state.activeChatId = a; saveState(); renderStory(); return; }
+    if (cmd === 'chat-reply') { state.chatReplies[a] = Number(b); sfx('msg'); saveState(); renderStory(); return; }
+
+    if (cmd === 'go-mini') {
+      state.tab = 'mini'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop();
+      if (!getGames()) ensureGamesLoaded().then(() => { if (state.tab === 'mini') renderStory(); });
+      return;
+    }
+    if (cmd === 'mini-mode') { state.miniMode = a; state.swipeLast = null; saveState(); renderStory(); return; }
+    if (cmd === 'swipe-ans') {
+      const cards = getGames()?.SWIPE_CARDS || [];
+      const card = cards[(state.swipeIdx || 0) % cards.length];
+      if (!card) return;
+      const ok = (a === 'true') === card.ans;
+      if (ok) { state.swipeScore = (state.swipeScore || 0) + 1; sfx('ok'); } else { sfx('wrong'); }
+      state.swipeLast = { ok };
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'swipe-next') { state.swipeIdx = (state.swipeIdx || 0) + 1; state.swipeLast = null; saveState(); renderStory(); return; }
+    if (cmd === 'match-term') { state.matchSelTerm = Number(a); saveState(); renderStory(); return; }
+    if (cmd === 'match-def') {
+      if (state.matchSelTerm === null || state.matchSelTerm === undefined) return;
+      const defIdx = Number(a);
+      if (state.matchSelTerm === defIdx) {
+        if (!state.matchDone.includes(defIdx)) state.matchDone.push(defIdx);
+        state.matchSelTerm = null;
+        sfx('ok');
+      } else {
+        state.matchSelTerm = null;
+        sfx('wrong');
+      }
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'match-set') { state.matchSetIdx = Number(a); state.matchSelTerm = null; state.matchDone = []; saveState(); renderStory(); return; }
+
+    if (cmd === 'open-spot') {
+      state.tab = 'case1'; if (state.activeCase === 'wall') state.activeCase = 'case1'; state.chapterPhase = 'spot'; saveState(); renderStory(); scrollTop();
+      if (!getGames()) ensureGamesLoaded().then(() => { if (state.chapterPhase === 'spot') renderStory(); });
+      return;
+    }
+    if (cmd === 'spot-tap') {
+      if (!state.spotFound[a]) state.spotFound[a] = {};
+      state.spotFound[a][b] = true;
+      const spot = getGames()?.SPOT_CASES?.[a];
+      const ln = spot?.lines?.find((x) => x.id === b);
+      sfx(ln?.lie ? 'stamp' : 'ok');
+      saveState(); renderStory(); return;
+    }
+
+    if (cmd === 'open-boss') {
+      state.tab = 'case1'; if (state.activeCase === 'wall') state.activeCase = 'case1'; state.chapterPhase = 'boss'; saveState(); renderStory(); scrollTop();
+      if (!getGames()) ensureGamesLoaded().then(() => { if (state.chapterPhase === 'boss') renderStory(); });
+      return;
+    }
+    if (cmd === 'boss-hit') {
+      const boss = getGames()?.BOSS_BATTLES?.[a];
+      if (!boss) return;
+      const bp = state.bossProgress[a] || { round: 0, won: false, lastMsg: null, wrongMsg: null };
+      const rd = boss.rounds[Math.min(bp.round, boss.rounds.length - 1)];
+      if (Number(b) === rd.ans) {
+        sfx('objection');
+        bp.lastMsg = rd.counter;
+        bp.wrongMsg = null;
+        bp.round += 1;
+        if (bp.round >= boss.rounds.length) { bp.won = true; playVoice('streak'); }
+      } else {
+        sfx('wrong');
+        bp.wrongMsg = '這張證據牌力道不夠——再看一次對方話術的漏洞，換張牌拍桌反駁！';
+      }
+      state.bossProgress[a] = bp;
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'boss-reset') { state.bossProgress[a] = { round: 0, won: false, lastMsg: null, wrongMsg: null }; saveState(); renderStory(); return; }
+
+    if (cmd === 'open-skills') { openSkillsDrawer(); return; }
+    if (cmd === 'use-skill' && currentQ) {
+      const g = getGames();
+      const q = currentQ.item;
+      const letters = ['A', 'B', 'C', 'D'];
+      const correctIdx = letters.indexOf(q.correct);
+      if (a === 'zhou') {
+        const wrongs = currentQ.order.filter((i) => i !== correctIdx);
+        currentQ.eliminated = wrongs.slice(0, 2);
+        currentQ.skillNote = '周明哲：「我幫你把 2 個明顯不合理的干擾選項劃掉了，剩下兩個很好判！」';
+      } else if (a === 'chen') {
+        currentQ.highlightKw = true;
+        currentQ.skillNote = '陳啟文：「注意我幫你畫起來的關鍵字，答案線索就藏在裡面。」';
+      } else if (a === 'lin') {
+        currentQ.skillNote = '林書宇：「白話重點：' + (q.lesson || q.name) + '」';
+      } else if (a === 'shen') {
+        currentQ.skillNote = (g?.TOPIC_MANTRAS?.[q.group]) || '沈教授：「先看問題目標、再查資料品質與驗證隔離！」';
+      } else if (a === 'guo') {
+        currentQ.skillNote = '郭志遠：「從企業治理底線看：高影響決策必保留人工覆核、回滾與合規界線。」';
+      }
+      sfx('stamp');
+      $('drawer').close();
+      const castInfo = getMods().CAST?.[a];
+      renderStory();
+      if (castInfo && !state.stealth) {
+        syncChromeAndStage({ picId: currentQ.picId, castPhoto: castInfo, videoKey: 'case', voiceKey: 'hello', speaker: castInfo.name, caption: currentQ.skillNote });
+      }
+      return;
+    }
+
     if (cmd === 'reset-all') {
       if (confirm('要清除這台裝置上的所有試玩與連刷紀錄嗎？')) {
         state = freshState(); currentQ = null; sprintCountInSession = 0;
@@ -1685,7 +2115,7 @@
     window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
   }
 
-  // Instant first paint from tiny 4 KB study-meta.js, then warm-fetch study-bank.json in background!
+  // Instant first paint on Home from tiny study-meta.js, then warm-load bank, labs & games in background!
   renderStory();
   ensureBankLoaded().then(() => {
     if (state.tab === 'sprint' && !currentQ) {
@@ -1693,4 +2123,6 @@
       renderStory();
     }
   });
+  ensureLabsLoaded().then(() => { if (state.tab === 'case1' || state.tab === 'labs') renderStory(); });
+  ensureGamesLoaded().then(() => { if (state.tab === 'home' || state.tab === 'chat' || state.tab === 'mini' || state.chapterPhase === 'spot' || state.chapterPhase === 'boss') renderStory(); });
 })();
