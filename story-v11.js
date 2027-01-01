@@ -806,6 +806,105 @@
     `;
   }
 
+  function buildStoryTimelineHTML(ch, caseObj, chapters, casesMeta) {
+    const priorCases = (casesMeta || []).filter((cm) => cm.num < (caseObj?.num || 1));
+    const caseChs = (chapters || []).filter((x) => x.caseId === ch.caseId && x.num <= ch.num);
+    const nextCh = (chapters || []).find((x) => x.num === ch.num + 1);
+    const priorHtml = priorCases.length ? `
+      <details class="recap-prior">
+        <summary>📚 展開先前案件總覽（第 1 案～第 ${priorCases[priorCases.length - 1].num} 案）</summary>
+        <div class="recap-prior-list">
+          ${priorCases.map((cm) => `
+            <div class="recap-prior-row">
+              <b>✓ 第 ${cm.num} 案 · ${esc(cm.title.split('：')[1] || cm.title)}</b>
+              <span>${esc(cm.stage || '已完成調查')}</span>
+            </div>
+          `).join('')}
+        </div>
+      </details>
+    ` : '';
+    return `
+      <div class="recap-section">
+        <div class="recap-sec-title">🎬 案情時間軸（故事從頭到現在）</div>
+        ${priorHtml}
+        <div class="recap-timeline">
+          ${caseChs.map((x) => {
+            const isCur = x.num === ch.num;
+            const summary = isCur ? x.closing : (x.closing || x.opening);
+            return `
+              <div class="tl-item ${isCur ? 'cur' : 'past'}">
+                <span class="tl-dot" aria-hidden="true">${isCur ? '★' : '✓'}</span>
+                <div class="tl-body">
+                  <div class="tl-head"><b>第 ${String(x.num).padStart(2, '0')} 章｜${esc(x.short)}</b>${isCur ? '<span class="tl-badge">剛破案</span>' : ''}</div>
+                  <div class="tl-desc">${esc(summary)}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+          ${nextCh ? `
+            <div class="tl-item next">
+              <span class="tl-dot" aria-hidden="true">▶</span>
+              <div class="tl-body">
+                <div class="tl-head"><b>下一章預告｜第 ${String(nextCh.num).padStart(2, '0')} 章 ${esc(nextCh.short)}</b></div>
+                <div class="tl-desc">${esc(nextCh.opening ? nextCh.opening.slice(0, 68) + (nextCh.opening.length > 68 ? '…' : '') : nextCh.goal)}</div>
+              </div>
+            </div>
+          ` : `
+            <div class="tl-item next">
+              <span class="tl-dot" aria-hidden="true">🏆</span>
+              <div class="tl-body">
+                <div class="tl-head"><b>全 22 章故事大圓滿！</b></div>
+                <div class="tl-desc">所有案件線索已全數串聯，隨時可進「▶ 連刷」或「⏱ CBT 模擬考」做最後衝刺。</div>
+              </div>
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildChapterLootHTML(ch) {
+    const guide = getMods().CHAPTER_GUIDES?.[ch.topic] || null;
+    const seen = new Set();
+    const pts = [];
+    if (bankLoaded) {
+      for (const it of BANK.items) {
+        if (it.topic === ch.topic && !seen.has(it.baseId)) {
+          seen.add(it.baseId);
+          const pp = state.pointProgress[it.baseId];
+          const needEye = !!(pp?.wrongCount > 0 || pp?.lastGuess || (state.wrongQueue || []).includes(it.baseId));
+          pts.push({ baseId: it.baseId, name: it.name, lesson: it.lesson, needEye });
+        }
+      }
+    }
+    const cheatHtml = buildVisualCheatHTML(ch.topic);
+    return `
+      <div class="recap-section">
+        <div class="recap-sec-title">🧠 本章你帶走的知識戰利品（${esc(ch.topic)} · 共 ${pts.length || '本章'} 個考點）</div>
+        ${guide?.mantra ? `<div class="cheat-mantra" style="margin:0 0 8px">💡 <b>本章一句考場口訣：</b>${esc(guide.mantra)}</div>` : ''}
+        ${pts.length ? `
+          <div class="loot-list">
+            ${pts.map((pt) => `
+              <div class="loot-item ${pt.needEye ? 'need-eye' : ''}">
+                <div class="loot-head">
+                  <b>${esc(pt.name)}</b>
+                  <span class="loot-tag ${pt.needEye ? 'warn' : 'ok'}">${pt.needEye ? '📌 曾答錯／用猜的（多看一眼）' : '✓ 穩穩拿下'}</span>
+                </div>
+                <div class="loot-desc">${esc(pt.lesson || '')}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<p style="color:var(--muted);margin:4px 0">${esc(ch.goal)}</p>`}
+        ${cheatHtml ? `
+          <details class="recap-cheat-toggle">
+            <summary>📊 展開本章一眼對照表</summary>
+            ${cheatHtml}
+          </details>
+        ` : ''}
+      </div>
+    `;
+  }
+
   function renderSprintView() {
     if (state.pendingMilestone && !state.stealth) return renderMilestoneView();
     if (state.sessionFinished) return renderSessionDoneView();
@@ -1280,7 +1379,7 @@
       };
     }
 
-    // Phase 3: Chapter Closing Narrative + Hua Romance Beat + Next Chapter!
+    // Phase 3: Detective Agency Closing Dossier (Story Timeline + Learned Knowledge Loot + Hua Beat + Next Chapter!)
     if (state.chapterPhase === 'close') {
       const nextCh = chapters.find((x) => x.num === ch.num + 1);
       return {
@@ -1288,22 +1387,24 @@
         castPhoto: null,
         videoKey: 'private',
         voiceKey: 'streak',
-        speaker: `華 · 第 ${String(ch.num).padStart(2, '0')} 章結案`,
+        speaker: `華 · 第 ${String(ch.num).padStart(2, '0')} 章結案卷宗`,
         caption: ch.huaClose,
         html: `
           ${caseSwitcherHtml}
           ${chapterStripHtml}
           <div class="milestone-card">
-            <div class="eyebrow">★ 第 ${String(ch.num).padStart(2, '0')} 章破案 · ${esc(caseObj.title)}（${esc(caseObj.stage)}）</div>
+            <div class="eyebrow">📁 偵探社結案卷宗 · 第 ${String(ch.num).padStart(2, '0')} 章破案（${esc(caseObj.title)}）</div>
             <h2>${esc(ch.title)}</h2>
-            ${renderVnBubble('narrator', ch.closing, false)}
             ${renderVnBubble('hua', String(ch.huaClose || '').replace(/^[「『]|[」』]$/g, ''), true)}
-            <div class="evidence-box"><b>本章能力證據（${esc(ch.topic)}）</b>已完成 <b>${prog.done} / ${prog.total}</b> 個追蹤考點（已自動排入 7 天後換題獨立驗證）。</div>
+            ${buildStoryTimelineHTML(ch, caseObj, chapters, casesMeta)}
+            ${buildChapterLootHTML(ch)}
+            <div class="evidence-box"><b>本章能力證據（${esc(ch.topic)}）</b>已完成 <b>${prog.done} / ${prog.total}</b> 個追蹤考點（已自動排入 7 天後換題獨立驗證，並收錄至「🗂 回顧牆」）。</div>
           </div>
           <div class="sticky-next">
             ${nextCh
               ? `<button type="button" class="primary" data-act="ch-next-chapter">進入第 ${String(nextCh.num).padStart(2, '0')} 章：${esc(nextCh.short)} →</button>`
               : '<button type="button" class="primary" data-act="go-sprint:ALL:0">全 22 章破關！進入考前連刷衝刺 →</button>'}
+            <button type="button" class="secondary" data-act="pick-case:wall">🗂 看回顧牆</button>
             <button type="button" class="secondary" data-act="ch-start">再練本章</button>
           </div>
         `
