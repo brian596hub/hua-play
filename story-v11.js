@@ -286,6 +286,9 @@
       learnFirst: true,
       taughtChapters: {},
       teachCardIdx: 0,
+      teachQuizPicked: null,
+      vnStep: 0,
+      vnChoice: null,
       cbtHistory: []
     };
   }
@@ -1084,20 +1087,58 @@
       };
     }
 
-    // Phase 1.5: Hua's 1-Minute Pre-Case Classroom (analogy + visual cheat card + bite-sized point lessons)
+    const SPEAKER_META = {
+      hua: { name: '華', role: '獨立調查員', cls: 'sp-hua', pic: ASSET_BASE + 'gallery-thumb/' + ch.pic + '.webp' },
+      lin: { name: '林書宇', role: '社區工作者', cls: 'sp-lin', pic: castMap.lin ? ASSET_BASE + castMap.lin.file : '' },
+      guo: { name: '郭志遠', role: '曙光計畫主管', cls: 'sp-guo', pic: castMap.guo ? ASSET_BASE + castMap.guo.file : '' },
+      zhou: { name: '周明哲', role: '資深工程師', cls: 'sp-zhou', pic: castMap.zhou ? ASSET_BASE + castMap.zhou.file : '' },
+      chen: { name: '陳啟文', role: '資深顧問', cls: 'sp-chen', pic: castMap.chen ? ASSET_BASE + castMap.chen.file : '' },
+      shen: { name: '沈教授', role: '統計顧問', cls: 'sp-shen', pic: castMap.shen ? ASSET_BASE + castMap.shen.file : '' },
+      player: { name: '你', role: '偵探社搭檔', cls: 'sp-player', pic: '' },
+      narrator: { name: '現場旁白', role: '', cls: 'sp-narrator', pic: '' }
+    };
+    const renderVnBubble = (who, text, isActive) => {
+      const m = SPEAKER_META[who] || SPEAKER_META.narrator;
+      const avatarHtml = !state.stealth && m.pic ? `<img class="vn-avatar" src="${m.pic}" alt="${esc(m.name)}">` : '';
+      return `
+        <div class="vn-bubble ${m.cls} ${isActive ? 'active' : ''}">
+          <div class="vn-head">
+            ${avatarHtml}
+            <span class="vn-name">${esc(m.name)}</span>
+            ${m.role ? `<span class="vn-role">${esc(m.role)}</span>` : ''}
+          </div>
+          <div class="vn-text">${esc(text)}</div>
+        </div>
+      `;
+    };
+    const chScript = getMods().getChapterScript ? getMods().getChapterScript(ch, castMap) : { lines: [{ who: 'narrator', text: ch.opening }], choices: [] };
+
+    // Phase 1.5: Hua's 1-Minute Interactive Classroom (analogy + interactive Q&A + visual cheat card + bite-sized point lessons)
     if (state.chapterPhase === 'teach') {
       const guide = getMods().CHAPTER_GUIDES?.[ch.topic] || null;
+      const tQuiz = chScript.teachQuiz || null;
+      const tPicked = state.teachQuizPicked;
+      const showCheat = !tQuiz || tPicked !== null;
       const cards = [];
       cards.push({
-        title: `案前 1 分鐘・白話聽懂《${ch.short}》`,
+        title: `案前 1 分鐘・華帶你聽懂《${ch.short}》`,
         body: `
-          ${guide?.analogy ? `
-            <div class="dialogue hua">
-              <span class="speaker">${state.stealth ? '白話生活比喻' : '華（生活比喻）'}</span><br>
-              ${esc(guide.analogy)}
+          ${guide?.analogy ? renderVnBubble('hua', guide.analogy, !tQuiz || tPicked === null) : `<p>${esc(ch.goal)}</p>`}
+          ${tQuiz ? `
+            <div class="vn-quiz-box">
+              ${renderVnBubble('hua', '小考你一下：' + tQuiz.ask, tPicked === null)}
+              ${tPicked === null ? `
+                <div class="vn-choices">
+                  ${tQuiz.opts.map((o, i) => `<button type="button" class="choice-btn" data-act="teach-quiz:${i}">💬 ${esc(o.label)}</button>`).join('')}
+                </div>
+                <div style="text-align:right;margin-top:6px"><button type="button" class="mini-pill" data-act="teach-quiz:skip">直接看對照表 ▾</button></div>
+              ` : tPicked === 'skip' ? '' : `
+                ${renderVnBubble('player', tQuiz.opts[tPicked]?.label || '', false)}
+                ${renderVnBubble('hua', tQuiz.opts[tPicked]?.reply || '', true)}
+              `}
             </div>
-          ` : `<p>${esc(ch.goal)}</p>`}
-          ${buildVisualCheatHTML(ch.topic)}
+          ` : ''}
+          ${showCheat ? buildVisualCheatHTML(ch.topic) : ''}
         `
       });
       if (bankLoaded) {
@@ -1150,7 +1191,7 @@
             ${curCard.body}
           </div>
           <div class="sticky-next">
-            ${cIdx > 0 ? `<button type="button" class="secondary" data-act="ch-teach:${cIdx - 1}">← 上一張</button>` : `<button type="button" class="secondary" data-act="ch-open">回開場</button>`}
+            ${cIdx > 0 ? `<button type="button" class="secondary" data-act="ch-teach:${cIdx - 1}">← 上一張</button>` : `<button type="button" class="secondary" data-act="ch-open">回劇情對話</button>`}
             ${isLast
               ? `<button type="button" class="primary" data-act="ch-teach-done">🎯 聽懂了！馬上驗收本章考題 →</button>`
               : `<button type="button" class="primary" data-act="ch-teach:${cIdx + 1}">懂了，下一張（${cIdx + 2}/${cards.length}）→</button>`}
@@ -1159,7 +1200,7 @@
       };
     }
 
-    // Phase 2: Playing the chapter's real topic points inside Story Mode!
+    // Phase 2: Playing the chapter's real topic points inside Story Mode with live mission framing!
     if (state.chapterPhase === 'play') {
       if (!bankLoaded) {
         return {
@@ -1175,6 +1216,15 @@
       const correctIndex = letters.indexOf(q.correct);
       const isStarred = !!state.bookmarks[q.baseId];
       const pInfo = state.pointProgress[q.baseId];
+      const evidenceSlots = Array.from({ length: Math.max(1, prog.total) }, (_, i) => `<i class="${i < prog.done ? 'lit' : ''}"></i>`).join('');
+      const missionSpeaker = ch.cast && castMap[ch.cast] && prog.done % 2 === 1 ? ch.cast : 'hua';
+      const missionText = currentQ.picked === null
+        ? (missionSpeaker === 'hua'
+          ? `搭檔，幫我破解線索【${q.name}】——拿到這份證據，我們就推進到 ${Math.min(prog.done + 1, prog.total)}/${prog.total}！`
+          : `這條線索【${q.name}】很關鍵，你能幫我們判斷正確做法嗎？`)
+        : (currentQ.correct
+          ? `漂亮！關鍵證據【${q.name}】入手（目前 ${prog.done}/${prog.total}），離真相又近一步！`
+          : `沒關係，在現場先踩雷最划算——記下【${q.name}】的破綻，待會我們再討回來！`);
 
       return {
         picId: ch.pic,
@@ -1186,16 +1236,18 @@
         html: `
           ${caseSwitcherHtml}
           <div class="sprint-bar">
-            <span><b>第${String(ch.num).padStart(2, '0')}章</b> · ${esc(ch.topic)} · 進度 <b>${prog.done}/${prog.total}</b></span>
+            <span><b>第${String(ch.num).padStart(2, '0')}章</b> · 搜證進度 <b>${prog.done}/${prog.total}</b></span>
             <div style="display:flex;gap:4px">
               <button type="button" class="scope-toggle" data-act="ch-teach:0">📖 小教室</button>
-              <button type="button" class="scope-toggle" data-act="ch-open">回開場</button>
+              <button type="button" class="scope-toggle" data-act="ch-open">回劇情</button>
               ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="scope-toggle" data-act="ch-close">看結案</button>' : ''}
             </div>
           </div>
+          <div class="evidence-meter" aria-label="本章搜證進度">${evidenceSlots}</div>
           <div class="card" style="margin-top:0">
-            <div class="q-tools-row">
-              <span class="q-point-tag">線索考點：${esc(q.name)}</span>
+            ${renderVnBubble(currentQ.picked === null ? missionSpeaker : 'hua', missionText, true)}
+            <div class="q-tools-row" style="margin-top:8px">
+              <span class="q-point-tag">現場線索：${esc(q.name)}</span>
               <div class="q-mini-btns">
                 <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first" title="先看觀念再亮出選項">🎓 邊學邊練</button>
                 <button type="button" class="mini-pill" data-act="open-skills">⚡ 支援</button>
@@ -1231,9 +1283,9 @@
       const nextCh = chapters.find((x) => x.num === ch.num + 1);
       return {
         picId: ch.pic,
-        castPhoto: null, // Closing romance beat always features Hua!
+        castPhoto: null,
         videoKey: 'private',
-        voiceKey: 'milestone',
+        voiceKey: 'streak',
         speaker: `華 · 第 ${String(ch.num).padStart(2, '0')} 章結案`,
         caption: ch.huaClose,
         html: `
@@ -1242,8 +1294,8 @@
           <div class="milestone-card">
             <div class="eyebrow">★ 第 ${String(ch.num).padStart(2, '0')} 章破案 · ${esc(caseObj.title)}（${esc(caseObj.stage)}）</div>
             <h2>${esc(ch.title)}</h2>
-            <p>${esc(ch.closing)}</p>
-            ${!state.stealth ? `<div class="dialogue hua"><span class="speaker">華</span><br>${esc(ch.huaClose)}</div>` : ''}
+            ${renderVnBubble('narrator', ch.closing, false)}
+            ${renderVnBubble('hua', String(ch.huaClose || '').replace(/^[「『]|[」』]$/g, ''), true)}
             <div class="evidence-box"><b>本章能力證據（${esc(ch.topic)}）</b>已完成 <b>${prog.done} / ${prog.total}</b> 個追蹤考點（已自動排入 7 天後換題獨立驗證）。</div>
           </div>
           <div class="sticky-next">
@@ -1256,32 +1308,60 @@
       };
     }
 
-    // Phase 1: Chapter Story Opening + Full Learning Map!
+    // Phase 1: Interactive Multi-Speaker VN Dialogue Theater!
     const ring = getExam()?.ringForTopic?.(ch.topic) || null;
     const alreadyTaught = !!(state.taughtChapters && state.taughtChapters[ch.num]);
+    const totalLines = chScript.lines.length;
+    const step = Math.max(0, Math.min(totalLines - 1, state.vnStep || 0));
+    const atChoiceStage = step >= totalLines - 1;
+    const choicePicked = state.vnChoice;
+    const activeLine = chScript.lines[step];
+    const activeCastForStage = activeLine && activeLine.who && castMap[activeLine.who] ? castMap[activeLine.who] : (activeLine?.who === 'hua' ? null : (useCastStage ? castInfo : null));
+
     return {
       picId: ch.pic,
-      castPhoto: useCastStage ? castInfo : null,
+      castPhoto: activeCastForStage,
       videoKey: ch.video || 'case',
       voiceKey: 'hello',
-      speaker: useCastStage ? `${castInfo.name} · ${castInfo.role}` : `華 · ${caseObj.title}`,
-      caption: ch.huaOpen,
+      speaker: SPEAKER_META[activeLine?.who]?.name ? `${SPEAKER_META[activeLine.who].name} · ${caseObj.title}` : `華 · ${caseObj.title}`,
+      caption: activeLine ? `「${activeLine.text}」` : ch.huaOpen,
       html: `
         ${caseSwitcherHtml}
         ${chapterStripHtml}
         ${ring ? `<div class="causal-coord">📍 <b>因果座標・${esc(ring.station)}</b>｜${esc(ring.why)}</div>` : ''}
-        <div class="eyebrow">${esc(ch.scene)}</div>
-        <h1 class="scene-title">${esc(ch.title)}</h1>
-        <div class="card">
-          <p>${esc(ch.opening)}</p>
-          <div class="evidence-box"><b>本章學習全貌（${esc(ch.topic)} · 已完成 ${prog.done}/${prog.total} 考點）</b>${esc(ch.goal)}</div>
+        <div class="sprint-bar">
+          <span>🎬 <b>${esc(ch.title)}</b> · 對話 ${step + 1}/${totalLines}</span>
+          <button type="button" class="scope-toggle" data-act="ch-teach:0">⏭ 跳過對話</button>
+        </div>
+        <div class="card vn-stage" style="margin-top:0">
+          <div class="vn-log">
+            ${chScript.lines.slice(0, step + 1).map((ln, i) => renderVnBubble(ln.who, ln.text, i === step && choicePicked === null)).join('')}
+            ${atChoiceStage && choicePicked !== null && chScript.choices?.[choicePicked] ? `
+              ${renderVnBubble('player', chScript.choices[choicePicked].label.replace(/^[「『]|[」』]$/g, ''), false)}
+              ${renderVnBubble('hua', chScript.choices[choicePicked].reply, true)}
+            ` : ''}
+          </div>
+          ${atChoiceStage && choicePicked === null && chScript.choices?.length ? `
+            <div class="vn-prompt-label">👇 輪到你回應，推進劇情：</div>
+            <div class="vn-choices">
+              ${chScript.choices.map((c, idx) => `<button type="button" class="choice-btn vn-choice-btn" data-act="vn-pick:${idx}">💬 ${esc(c.label)}</button>`).join('')}
+            </div>
+          ` : ''}
+          ${atChoiceStage && (choicePicked !== null || !chScript.choices?.length) ? `
+            <div class="evidence-box" style="margin-top:10px"><b>🎯 本章調查任務（${esc(ch.topic)} · 已收集 ${prog.done}/${prog.total} 證據）</b>${esc(ch.goal)}</div>
+          ` : ''}
         </div>
         <div class="sticky-next">
-          ${!alreadyTaught ? `
+          ${!atChoiceStage ? `
+            <button type="button" class="primary" data-act="vn-next">繼續對話（${step + 2}/${totalLines}）▶</button>
+            <button type="button" class="secondary" data-act="ch-teach:0">跳過進小教室</button>
+          ` : choicePicked === null && chScript.choices?.length ? `
+            <button type="button" class="secondary" style="flex:1" data-act="ch-teach:0">或直接進 1 分鐘小教室 →</button>
+          ` : !alreadyTaught ? `
             <button type="button" class="primary" data-act="ch-teach:0">📖 先聽華講解本章重點（1 分鐘）→</button>
             <button type="button" class="secondary" data-act="ch-start">⚡ 直接開考</button>
           ` : `
-            <button type="button" class="primary" data-act="ch-start">${prog.done > 0 && prog.done < prog.total ? `繼續本章調查（剩 ${prog.total - prog.done} 個考點）→` : `開始本章調查（共 ${prog.total} 個考點）→`}</button>
+            <button type="button" class="primary" data-act="ch-start">${prog.done > 0 && prog.done < prog.total ? `繼續本章搜證（剩 ${prog.total - prog.done} 證據）→` : `開始本章搜證（共 ${prog.total} 證據）→`}</button>
             <button type="button" class="secondary" data-act="ch-teach:0">📖 重看小教室</button>
           `}
           ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="secondary" data-act="ch-close">看結案劇情</button>' : ''}
@@ -2640,6 +2720,7 @@
     }
     if (cmd === 'pick-case') {
       state.tab = 'case1'; state.activeCase = a; state.chapterPhase = 'open'; state.storyCastFocus = 'cast';
+      state.vnStep = 0; state.vnChoice = null; state.teachQuizPicked = null;
       const chapters = getMods().CHAPTERS_22 || [];
       const firstCh = chapters.find((c) => c.caseId === a);
       if (firstCh) state.activeChapterNum = firstCh.num;
@@ -2663,11 +2744,28 @@
       const ch = chapters.find((c) => c.num === n);
       if (ch) { state.activeChapterNum = ch.num; state.activeCase = ch.caseId; }
       state.chapterPhase = 'open'; state.storyCastFocus = 'cast';
+      state.vnStep = 0; state.vnChoice = null; state.teachQuizPicked = null;
       saveState(); renderStory(); scrollTop(); return;
+    }
+    if (cmd === 'vn-next') {
+      state.vnStep = (state.vnStep || 0) + 1;
+      sfx('msg');
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'vn-pick') {
+      state.vnChoice = Number(a);
+      sfx('ok');
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'teach-quiz') {
+      state.teachQuizPicked = a === 'skip' ? 'skip' : Number(a);
+      sfx('ok');
+      saveState(); renderStory(); return;
     }
     if (cmd === 'ch-teach') {
       state.chapterPhase = 'teach';
       state.teachCardIdx = Number(a) || 0;
+      if (state.teachCardIdx === 0 && a === '0') state.teachQuizPicked = null;
       saveState(); renderStory(); scrollTop();
       if (!bankLoaded) ensureBankLoaded().then(() => { if (state.chapterPhase === 'teach') renderStory(); });
       if (!window.PLAY_MODULES) ensureLabsLoaded().then(() => { if (state.chapterPhase === 'teach') renderStory(); });
@@ -2709,7 +2807,7 @@
       if (ch) currentQ = pickChapterQuestion(ch.topic, null);
       saveState(); renderStory(); scrollTop(); return;
     }
-    if (cmd === 'ch-open') { state.chapterPhase = 'open'; saveState(); renderStory(); scrollTop(); return; }
+    if (cmd === 'ch-open') { state.chapterPhase = 'open'; state.vnStep = 0; state.vnChoice = null; saveState(); renderStory(); scrollTop(); return; }
     if (cmd === 'ch-close') { state.chapterPhase = 'close'; saveState(); renderStory(); scrollTop(); return; }
     if (cmd === 'ch-next-chapter') {
       const chapters = getMods().CHAPTERS_22 || [];
@@ -2718,6 +2816,7 @@
         state.activeChapterNum = nextCh.num;
         state.activeCase = nextCh.caseId;
         state.chapterPhase = 'open';
+        state.vnStep = 0; state.vnChoice = null; state.teachQuizPicked = null;
         state.storyCastFocus = 'cast';
         saveState(); renderStory(); scrollTop();
       }

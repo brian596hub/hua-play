@@ -595,12 +595,115 @@
     }
   };
 
+  // Interactive multi-speaker VN opening scripts (speaker id: 'hua' | 'lin' | 'guo' | 'chen' | 'zhou' | 'shen' | 'narrator')
+  const CHAPTER_SCRIPTS = {
+    1: {
+      lines: [
+        { who: 'narrator', text: '週六上午，數據偵探社木桌前。你剛把「曙光計畫金融審核模組」的評估報告攤開。' },
+        { who: 'hua', text: '等一下，搭檔——這份報告封面寫「準確率 99%，建議明天全面上線」，你有看到備註最後那行小字嗎？' },
+        { who: 'lin', text: '（電話來電）不好意思打擾！我是社區服務站的林書宇。有位居民申請轉職補助，因為系統漏報異常交易被卡住了……你們能幫忙查嗎？' },
+        { who: 'hua', text: '原始 1,000 筆測試表就在桌上：990 筆正常、10 筆異常，原模型把全部都判正常，居然還敢宣稱 99% 正確！' }
+      ],
+      choices: [
+        { label: '「這份 99% 根本在唬人！我們立刻查出破綻！」', reply: '華眼神一亮：「我就喜歡你的果斷！先花 1 分鐘跟我對齊指標武器，等等由你親自拆穿這份報告。」' },
+        { label: '「先冷靜看懂指標，再幫林書宇和居民討公道。」', reply: '華溫柔一笑：「很穩重。來，我先用白話帶你把這章 8 個關鍵指標摸熟，我們馬上開查！」' }
+      ],
+      teachQuiz: {
+        ask: '照剛剛「機場安檢」的比喻，如果我們把異常警示門檻調低（變超嚴格），你覺得會發生什麼事？',
+        opts: [
+          { label: '抓到的壞人變多，但誤攔好人也變多', ok: true, reply: '沒錯！你一點就通！真陽性（TP）和假陽性（FP）會一起上升，這就是門檻代價。' },
+          { label: '壞人全抓到，而且完全不會誤報', ok: false, reply: '哈哈大家一開始都希望這麼完美！但把網子撒大（門檻調低），抓更多壞人的同時也一定會多撈到無辜的好人（假陽性↑）。' }
+        ]
+      }
+    },
+    2: {
+      lines: [
+        { who: 'guo', text: '（推門進來）你們說 99% 有問題？這套模型我們砸了幾千萬，難道因為幾筆漏報就要整個停掉？' },
+        { who: 'hua', text: '郭主管，導入 AI 不是只看模型分數——漏報一筆異常交易的商業代價、加上後續維運與客訴成本，你們算進 TCO 了嗎？' },
+        { who: 'guo', text: '哼，那你們就拿出算得過帳的商業評估邏輯給我看！' }
+      ],
+      choices: [
+        { label: '「沒問題，我們用 ROI 和隱性成本算給你看！」', reply: '華點頭：「好，搭檔！先看懂這章的商業評估三把尺，直接讓他無話可說。」' },
+        { label: '「先幫我複習怎麼算 AI 導入成本與風險。」', reply: '華把筆記推到你面前：「交給我，1 分鐘帶你抓完重點再上場！」' }
+      ],
+      teachQuiz: {
+        ask: '如果一個簡單規則花 10 萬就能解決 90% 問題，AI 方案要花 500 萬解決 92%，你會怎麼建議？',
+        opts: [
+          { label: '先算 ROI 與維護成本，未必硬上 AI', ok: true, reply: '完全正確！企業導入 AI 永遠是商業價值優先，不為了用 AI 而用 AI。' },
+          { label: '準確率多 2% 就一定要買最貴的 AI', ok: false, reply: '小心陷阱！多 2% 卻多了 50 倍成本和後續維運負擔，實務上一定要看整體 ROI 與總擁有成本（TCO）。' }
+        ]
+      }
+    },
+    3: {
+      lines: [
+        { who: 'narrator', text: '下午 17:40，市府審查會議室。明天就是原定全面上線日，氣氛緊繃。' },
+        { who: 'guo', text: '就算先不談準確率，市長已經排好記者會了，明天一定要上線！' },
+        { who: 'hua', text: '搭檔，硬推高風險模型上線會傷到真實市民。我們要提出「安全上線替代方案」——影子測試、人工覆核、加上回滾開關！' }
+      ],
+      choices: [
+        { label: '「對！用影子測試和人工覆核守住底線！」', reply: '華拍了拍你的肩：「有你在，這場審查我們穩贏！先把治理防線背熟就上場。」' },
+        { label: '「影子測試是什麼？華先跟我講一下！」', reply: '華笑著打開簡報：「超好懂，1 分鐘用新藥試用的比喻講給你聽！」' }
+      ],
+      teachQuiz: {
+        ask: '還沒確定新模型夠不夠安全，又想用真實流量測試表現，哪招最穩？',
+        opts: [
+          { label: '影子測試（平行跑預測，不影響真實決策）', ok: true, reply: 'bingo！零業務風險就能收集真實表現數據，審查會最愛這招。' },
+          { label: '直接全量上線，出事再道歉', ok: false, reply: '這絕對會被審查官打槍！高風險領域一定要靠影子測試＋人工覆核＋回滾開關。' }
+        ]
+      }
+    },
+    4: {
+      lines: [
+        { who: 'lin', text: '（急匆匆跑進偵探社）糟糕了！這週社區有 30 戶申請戶在系統報表裡憑空消失，而且平均補助金額被拉得超低！' },
+        { who: 'zhou', text: '我剛翻了資料庫，他們有一堆缺失欄位被前人直接補成 0，還有同名同姓的紀錄被誤刪了！' },
+        { who: 'hua', text: '搭檔，這是典型的資料品質災難。NULL 跟 0 完全不同，去重也不能拿姓名去刪！' }
+      ],
+      choices: [
+        { label: '「立刻去查 NULL 和重複資料的破綻！」', reply: '華遞給你放大鏡：「走！先看 1 分鐘資料清理地雷圖，馬上把那 30 戶找回來。」' },
+        { label: '「NULL 跟 0 差在哪？先聽華講清楚！」', reply: '華笑說：「這題超愛考，1 分鐘聽完你一輩子不會忘！」' }
+      ]
+    },
+    5: {
+      lines: [
+        { who: 'zhou', text: '查到了！報表之所以少了 30 戶，是因為外包寫 SQL 時用了 INNER JOIN，把還沒交易紀錄的弱勢戶整個切掉了！' },
+        { who: 'hua', text: '想找「在名單上卻沒拿到補助的人」，一定要用 LEFT JOIN 搭配 IS NULL；而且篩選總額要寫在 HAVING，不是 WHERE！' }
+      ],
+      choices: [
+        { label: '「好！我來把 SQL JOIN 和 HAVING 徹底搞懂！」', reply: '華點頭：「這章是 iPAS 必考送分區，1 分鐘看懂圖解直接秒殺！」' },
+        { label: '「讓我直接上場寫 SQL 抓漏！」', reply: '華微笑：「氣勢十足，有卡住隨時點小教室回來翻喔！」' }
+      ]
+    }
+  };
+
+  function getChapterScript(ch, castMap) {
+    if (CHAPTER_SCRIPTS[ch.num]) return CHAPTER_SCRIPTS[ch.num];
+    const castInfo = ch.cast && castMap?.[ch.cast] ? castMap[ch.cast] : null;
+    const lines = [
+      { who: 'narrator', text: ch.scene || `第 ${String(ch.num).padStart(2, '0')} 章現場。` }
+    ];
+    if (castInfo) {
+      lines.push({ who: ch.cast, text: ch.opening });
+    } else {
+      lines.push({ who: 'narrator', text: ch.opening });
+    }
+    lines.push({ who: 'hua', text: String(ch.huaOpen || '').replace(/^[「『]|[」』]$/g, '') });
+    return {
+      lines,
+      choices: [
+        { label: `「沒問題！先聽華講解《${ch.short}》重點！」`, reply: '華微笑點頭：「好，我先花 1 分鐘把生活比喻和對照表講給你聽，再一起搜證！」' },
+        { label: '「我準備好了，直接開始本章調查！」', reply: '華眼神堅定：「走吧，搭檔！隨時都能按『📖 小教室』回來複習。」' }
+      ]
+    };
+  }
+
   window.PLAY_MODULES = {
     LABS,
     renderLabOutput,
     CAST,
     CASES_META,
     CHAPTERS_22,
-    CHAPTER_GUIDES
+    CHAPTER_GUIDES,
+    CHAPTER_SCRIPTS,
+    getChapterScript
   };
 })();
