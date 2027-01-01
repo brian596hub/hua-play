@@ -593,6 +593,7 @@
           ? { act: 'go-case1', title: `推薦：推進第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章故事（剩 ${(BANK.totalPoints || 202) - mastered} 考點）`, sub: '照 5 站流水線把 22 章破完，順手穿插 5 題中級複合特訓' }
           : { act: 'go-cbt', title: '考前最後一哩：打一場 CBT 50 題模擬考', sub: '目標 L21＋L22 雙科皆 ≥ 75 分，達標就能安心去正式站盲測' };
 
+    const unreadMs = MILESTONES.filter((m) => state.totalSolved >= m.at && !state.unlockedMilestones[m.at]);
     return {
       picId: currentGalleryItem().id,
       videoKey: 'arrival',
@@ -600,6 +601,12 @@
       speaker: '華 · 數據偵探社',
       caption: '「' + greetingByHour() + '」',
       html: `
+        ${!state.stealth && unreadMs.length ? `
+          <div class="backup-banner" style="border-color:var(--gold);background:var(--gold-soft)">
+            <span>✨ 你已解鎖 <b>${unreadMs.length} 段</b>華的專屬劇情（最新：《${esc(unreadMs[0].title)}》）</span>
+            <button type="button" class="primary" data-act="replay-ms:${unreadMs[0].at}">立即觀看 →</button>
+          </div>
+        ` : ''}
         ${needBackupBanner ? `
           <div class="backup-banner">
             <span>◇ 已累計 <b>${state.totalSolved} 題</b>，建議下載備份檔</span>
@@ -1081,11 +1088,12 @@
             </div>
           ` : ''}
           <div class="card">
-            <h2>共同回憶紀錄（${unlockedMs.length} 段）</h2>
+            <h2>共同回憶紀錄（${unlockedMs.length} 段 · 目前累計 ${state.totalSolved} 題）</h2>
             ${unlockedMs.length ? unlockedMs.map((m) => {
-              const idx = state.unlockedMilestones[m.at]?.choiceIdx ?? 0;
-              return `<div class="story-row"><div><b>${esc(m.title)}</b><small>${esc(m.stage)} · ${esc(m.choices[idx]?.label || '')}</small></div><button type="button" data-act="replay-ms:${m.at}">重溫</button></div>`;
-            }).join('') : '<p style="color:var(--muted)">每刷 5 題解鎖一段華的專屬劇情。</p>'}
+              const saved = state.unlockedMilestones[m.at];
+              const idx = saved?.choiceIdx ?? 0;
+              return `<div class="story-row"><div><b>${!saved ? '✨ ' : '✓ '}${esc(m.title)}（${m.at} 題解鎖）</b><small>${esc(m.stage)}${saved ? ' · ' + esc(m.choices[idx]?.label || '') : ' · 尚未觀看，點右側直接開啟！'}</small></div><button type="button" class="${!saved ? 'primary' : ''}" data-act="replay-ms:${m.at}">${!saved ? '✨ 觀看' : '重溫'}</button></div>`;
+            }).join('') : '<p style="color:var(--muted)">每刷 5 題解鎖一段華的專屬劇情（累計滿 5 題就會出現在這裡）。</p>'}
           </div>
         `
       };
