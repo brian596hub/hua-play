@@ -1352,11 +1352,26 @@
       </div>
     `;
 
+    const caseNavCollapseHtml = `
+      <details class="case-nav-collapse">
+        <summary>
+          <span class="case-nav-title">📂 第${caseObj.num}案 · 第${String(ch.num).padStart(2, '0')}章《${esc(ch.short)}》</span>
+          <span class="case-nav-meta">${prog.done}/${prog.total} ▾ 切換</span>
+        </summary>
+        <div class="case-nav-drawer">
+          <div class="case-nav-label">切換案件與回顧牆</div>
+          ${caseSwitcherHtml}
+          <div class="case-nav-label" style="margin-top:6px">本案章節與挑戰</div>
+          ${chapterStripHtml}
+        </div>
+      </details>
+    `;
+
     // Interactive Spot-the-Lie Report Audit (#1)
     if (state.chapterPhase === 'spot') {
       const spot = getGames()?.SPOT_CASES?.[caseObj.id];
       if (!spot) {
-        return { picId: ch.pic, videoKey: 'case', voiceKey: 'hello', speaker: '華 · 破綻抓包', caption: '「正在攤開假報告…」', html: `${caseSwitcherHtml}${chapterStripHtml}<div class="card"><p>載入抓包報告中…</p></div>` };
+        return { picId: ch.pic, videoKey: 'case', voiceKey: 'hello', speaker: '華 · 破綻抓包', caption: '「正在攤開假報告…」', html: `${caseNavCollapseHtml}<div class="card"><p>載入抓包報告中…</p></div>` };
       }
       const found = state.spotFound[caseObj.id] || {};
       const totalLies = spot.lines.filter((l) => l.lie).length;
@@ -1367,8 +1382,7 @@
         speaker: `華 · 破綻抓包（${foundLies}/${totalLies}）`,
         caption: allFound ? '「全部破綻都被你抓出來了！現在去審查會拍桌對質吧！」' : '「直接用手指點出這份文件裡說謊的那幾句！」',
         html: `
-          ${caseSwitcherHtml}
-          ${chapterStripHtml}
+          ${caseNavCollapseHtml}
           <h1 class="scene-title">${esc(spot.title)}</h1>
           <div class="card">
             <p style="margin-top:0">${esc(spot.intro)}（已鎖定 <b>${foundLies} / ${totalLies}</b> 處破綻）</p>
@@ -1392,7 +1406,7 @@
     if (state.chapterPhase === 'boss') {
       const boss = getGames()?.BOSS_BATTLES?.[caseObj.id];
       if (!boss) {
-        return { picId: ch.pic, videoKey: 'case', voiceKey: 'hello', speaker: '華 · 審查會對質', caption: '「準備上場反駁！」', html: `${caseSwitcherHtml}${chapterStripHtml}<div class="card"><p>載入對質現場中…</p></div>` };
+        return { picId: ch.pic, videoKey: 'case', voiceKey: 'hello', speaker: '華 · 審查會對質', caption: '「準備上場反駁！」', html: `${caseNavCollapseHtml}<div class="card"><p>載入對質現場中…</p></div>` };
       }
       const bp = state.bossProgress[caseObj.id] || { round: 0, won: false, lastMsg: null, wrongMsg: null };
       const hpPct = bp.won ? 0 : Math.max(0, Math.round(((boss.rounds.length - bp.round) / boss.rounds.length) * 100));
@@ -1402,8 +1416,7 @@
         speaker: bp.won ? '華 · 完美擊破！' : `對質中 · ${boss.boss}`,
         caption: bp.won ? '「剛才拍桌反駁的氣場超帥！對手完全啞口無言。」' : '「別被對方的話術唬住，抽出正確的證據卡拍桌反駁！」',
         html: `
-          ${caseSwitcherHtml}
-          ${chapterStripHtml}
+          ${caseNavCollapseHtml}
           <h1 class="scene-title">${esc(boss.title)}</h1>
           <div class="card">
             <div style="display:flex;justify-content:space-between;font-size:0.9rem;color:var(--muted)">
@@ -1456,6 +1469,7 @@
       `;
     };
     const chScript = getMods().getChapterScript ? getMods().getChapterScript(ch, castMap) : { lines: [{ who: 'narrator', text: ch.opening }], choices: [] };
+    const ring = getExam()?.ringForTopic?.(ch.topic) || null;
 
     // Phase 1.5: Hua's 1-Minute Interactive Classroom (analogy + interactive Q&A + visual cheat card + bite-sized point lessons)
     if (state.chapterPhase === 'teach') {
@@ -1584,21 +1598,21 @@
         speaker: `華 · 第 ${String(ch.num).padStart(2, '0')} 章案前小教室`,
         caption: isLast ? '「重點都抓到了吧？現在馬上進考題，保證不用盲猜！」' : '「別急著寫題目，我先花 1 分鐘用白話帶你看懂這章的核心！」',
         html: `
-          ${caseSwitcherHtml}
+          ${caseNavCollapseHtml}
           ${buildChapterBreadcrumbHTML(ch, 'teach')}
-          <div class="sprint-bar">
-            <span>📖 <b>第${String(ch.num).padStart(2, '0')}章小教室</b> · 第 <b>${cIdx + 1}/${cards.length}</b> 張教學卡</span>
-            <button type="button" class="scope-toggle" data-act="ch-start">跳過直接開考</button>
-          </div>
           <div class="card" style="margin-top:0">
-            <div class="teach-dots" aria-hidden="true">${cards.map((_, i) => `<span class="${i === cIdx ? 'on' : i < cIdx ? 'done' : ''}"></span>`).join('')}</div>
-            <h2 style="margin:6px 0 10px">${esc(curCard.title)}</h2>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+              <div class="teach-dots" aria-hidden="true" style="margin:0;flex:1">${cards.map((_, i) => `<span class="${i === cIdx ? 'on' : i < cIdx ? 'done' : ''}"></span>`).join('')}</div>
+              <span style="font-size:0.82rem;color:var(--muted);white-space:nowrap">第 <b>${cIdx + 1}/${cards.length}</b> 張</span>
+            </div>
+            <h2 style="margin:4px 0 10px">${esc(curCard.title)}</h2>
             ${curCard.body}
+            ${cIdx === 0 && ring ? `<div class="causal-coord" style="margin-top:10px">📍 <b>知識地圖座標・${esc(ring.station)}</b>｜${esc(ring.why)}</div>` : ''}
           </div>
           <div class="sticky-next">
-            ${cIdx > 0 ? `<button type="button" class="secondary" data-act="ch-teach:${cIdx - 1}">← 上一張</button>` : `<button type="button" class="secondary" data-act="ch-open">回劇情對話</button>`}
+            ${cIdx > 0 ? `<button type="button" class="secondary" data-act="ch-teach:${cIdx - 1}">← 上一張</button>` : `<button type="button" class="secondary" data-act="ch-open">← 回劇情</button>`}
             ${isLast
-              ? `<button type="button" class="primary" data-act="ch-teach-done">🎯 聽懂了！馬上驗收本章考題 →</button>`
+              ? `<button type="button" class="primary" data-act="ch-teach-done">🎯 聽懂了！進入 ③ 現場搜證 →</button>`
               : `<button type="button" class="primary" data-act="ch-teach:${cIdx + 1}">懂了，下一張（${cIdx + 2}/${cards.length}）→</button>`}
           </div>
         `
@@ -1612,7 +1626,7 @@
           picId: ch.pic, castPhoto: useCastStage ? castInfo : null, videoKey: ch.video, voiceKey: 'hello',
           speaker: useCastStage ? `${castInfo.name} · ${castInfo.role}` : `華 · ${caseObj.title}`,
           caption: ch.huaOpen,
-          html: `${caseSwitcherHtml}${chapterStripHtml}${buildChapterBreadcrumbHTML(ch, 'play')}<div class="card"><p>載入本章考點中…</p></div>`
+          html: `${caseNavCollapseHtml}${buildChapterBreadcrumbHTML(ch, 'play')}<div class="card"><p>載入本章考點中…</p></div>`
         };
       }
       if (!currentQ || currentQ.item.topic !== ch.topic) currentQ = pickChapterQuestion(ch.topic, null);
@@ -1639,20 +1653,12 @@
         speaker: useCastStage ? `${castInfo.name} · ${castInfo.role}` : (currentQ.picked === null ? `華 · 第 ${String(ch.num).padStart(2, '0')} 章調查中` : currentQ.correct ? '華 · 心動誇獎' : '華 · 陪你拆題'),
         caption: currentQ.picked === null ? ch.huaOpen : currentQ.huaMsg,
         html: `
-          ${caseSwitcherHtml}
+          ${caseNavCollapseHtml}
           ${buildChapterBreadcrumbHTML(ch, 'play')}
-          <div class="sprint-bar">
-            <span><b>第${String(ch.num).padStart(2, '0')}章</b> · 搜證進度 <b>${prog.done}/${prog.total}</b></span>
-            <div style="display:flex;gap:4px">
-              <button type="button" class="scope-toggle" data-act="ch-teach:0">📖 小教室</button>
-              <button type="button" class="scope-toggle" data-act="ch-open">回劇情</button>
-              ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="scope-toggle" data-act="ch-close">看結案</button>' : ''}
-            </div>
-          </div>
-          <div class="evidence-meter" aria-label="本章搜證進度">${evidenceSlots}</div>
+          <div class="evidence-meter" aria-label="本章搜證進度 ${prog.done}/${prog.total}" title="本章搜證進度 ${prog.done}/${prog.total}">${evidenceSlots}</div>
           <div class="card" style="margin-top:0">
             ${renderVnBubble(currentQ.picked === null ? missionSpeaker : 'hua', missionText, true)}
-            <div class="q-tools-row" style="margin-top:8px">
+            <div class="q-tools-row" style="margin-top:10px">
               <span class="q-point-tag">現場線索：${esc(q.name)}</span>
               <div class="q-mini-btns">
                 <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first" title="先看觀念再亮出選項">🎓 邊學邊練</button>
@@ -1695,8 +1701,7 @@
         speaker: `華 · 第 ${String(ch.num).padStart(2, '0')} 章結案卷宗`,
         caption: ch.huaClose,
         html: `
-          ${caseSwitcherHtml}
-          ${chapterStripHtml}
+          ${caseNavCollapseHtml}
           ${buildChapterBreadcrumbHTML(ch, 'close')}
           <div class="milestone-card">
             <div class="eyebrow">📁 偵探社結案卷宗 · 第 ${String(ch.num).padStart(2, '0')} 章破案（${esc(caseObj.title)}）</div>
@@ -1718,8 +1723,6 @@
     }
 
     // Phase 1: Interactive Multi-Speaker VN Dialogue Theater!
-    const ring = getExam()?.ringForTopic?.(ch.topic) || null;
-    const alreadyTaught = !!(state.taughtChapters && state.taughtChapters[ch.num]);
     const totalLines = chScript.lines.length;
     const step = Math.max(0, Math.min(totalLines - 1, state.vnStep || 0));
     const atChoiceStage = step >= totalLines - 1;
@@ -1738,15 +1741,13 @@
       speaker: SPEAKER_META[activeLine?.who]?.name ? `${SPEAKER_META[activeLine.who].name} · ${caseObj.title}` : `華 · ${caseObj.title}`,
       caption: activeLine ? `「${activeLine.text}」` : ch.huaOpen,
       html: `
-        ${caseSwitcherHtml}
-        ${chapterStripHtml}
+        ${caseNavCollapseHtml}
         ${buildChapterBreadcrumbHTML(ch, 'open')}
-        ${ring ? `<div class="causal-coord">📍 <b>因果座標・${esc(ring.station)}</b>｜${esc(ring.why)}</div>` : ''}
-        <div class="sprint-bar">
-          <span>🎬 <b>${esc(ch.title)}</b> · 對話 ${step + 1}/${totalLines}</span>
-          <button type="button" class="scope-toggle" data-act="ch-teach:0">⏭ 跳過對話</button>
-        </div>
         <div class="card vn-stage" style="margin-top:0">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px">
+            <span style="font-weight:750;font-size:0.94rem;color:var(--gold)">🎬 ${esc(ch.title)}</span>
+            <span style="font-size:0.82rem;color:var(--muted);white-space:nowrap">對話 ${step + 1}/${totalLines}</span>
+          </div>
           <div class="vn-log">
             ${chScript.lines.slice(0, step + 1).map((ln, i) => renderVnBubble(ln.who, ln.text, i === step && choicePicked === null)).join('')}
             ${atChoiceStage && clue ? `
@@ -1781,19 +1782,15 @@
         <div class="sticky-next">
           ${!atChoiceStage ? `
             <button type="button" class="primary" data-act="vn-next">繼續對話（${step + 2}/${totalLines}）▶</button>
-            <button type="button" class="secondary" data-act="ch-teach:0">跳過進小教室</button>
+            <button type="button" class="secondary" data-act="ch-teach:0">進小教室</button>
           ` : !clueFound ? `
             <button type="button" class="secondary" style="flex:1" data-act="ch1-clue:tp">先幫我指出矛盾（或直接點上方表格）</button>
           ` : choicePicked === null && chScript.choices?.length ? `
-            <button type="button" class="secondary" style="flex:1" data-act="ch-teach:0">或直接進 1 分鐘小教室 →</button>
-          ` : !alreadyTaught ? `
-            <button type="button" class="primary" data-act="ch-teach:0">📖 先聽華講解本章重點（1 分鐘）→</button>
-            <button type="button" class="secondary" data-act="ch-start">⚡ 直接開考</button>
+            <button type="button" class="secondary" style="flex:1" data-act="ch-teach:0">或直接進入 ② 華的小教室 →</button>
           ` : `
-            <button type="button" class="primary" data-act="ch-start">${prog.done > 0 && prog.done < prog.total ? `繼續本章搜證（剩 ${prog.total - prog.done} 證據）→` : `開始本章搜證（共 ${prog.total} 證據）→`}</button>
-            <button type="button" class="secondary" data-act="ch-teach:0">📖 重看小教室</button>
+            <button type="button" class="primary" data-act="ch-teach:0">📖 進入華的小教室（下一步：②）→</button>
+            <button type="button" class="secondary" data-act="ch-start">⚡ 跳過，直接搜證</button>
           `}
-          ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="secondary" data-act="ch-close">看結案劇情</button>' : ''}
         </div>
       `
     };
