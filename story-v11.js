@@ -19,6 +19,9 @@
   let bankPromise = null;
   let labsPromise = null;
   let gamesPromise = null;
+  let examPromise = null;
+  let cbtSession = null;
+  let cbtTimerId = null;
 
   function hydrateCompactBank(data) {
     if (!data || !Array.isArray(data.q)) return;
@@ -75,8 +78,23 @@
     return gamesPromise;
   }
 
+  function ensureExamLoaded() {
+    if (window.PLAY_EXAM) return Promise.resolve();
+    if (examPromise) return examPromise;
+    if (typeof document.createElement !== 'function' || !document.head) return Promise.resolve();
+    examPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = './play-exam.js';
+      s.onload = () => resolve();
+      s.onerror = () => resolve();
+      document.head.appendChild(s);
+    });
+    return examPromise;
+  }
+
   const getMods = () => window.PLAY_MODULES || { LABS: [], renderLabOutput: () => '', CAST: {}, CASES_META: [], CHAPTERS_22: [] };
   const getGames = () => window.PLAY_GAMES || null;
+  const getExam = () => window.PLAY_EXAM || null;
   const sfx = (kind) => { const g = getGames(); if (g && g.playSfx) g.playSfx(kind, !state.stealth && state.voiceEnabled); };
 
   // 26 distinct Hua photos (gallery-thumb/ for drawer, gallery/ for main stage & zoom)
@@ -252,7 +270,12 @@
       case1Done: false,
       case1Answered: {},
       activeLabId: 'join',
-      labChoice: 0
+      labChoice: 0,
+      examChecklist: { brochure: false, cbt75: false, sealed: false },
+      examDrillFilter: 'ALL',
+      examDrillIdx: 0,
+      examDrillPicked: null,
+      cbtHistory: []
     };
   }
 
@@ -400,6 +423,10 @@
       pool = favItems.length ? favItems : BANK.items;
     } else if (f === 'L21' || f === 'L22') {
       pool = BANK.items.filter((q) => q.group.startsWith(f));
+    } else if (/^R[1-5]$/.test(f)) {
+      const ring = (getExam()?.CAUSAL_RINGS || []).find((r) => r.id === f);
+      const tSet = new Set(ring ? ring.topics : []);
+      pool = BANK.items.filter((q) => tSet.has(q.topic));
     } else if (f !== 'ALL') {
       pool = BANK.items.filter((q) => q.group === f || q.topic === f);
     }
@@ -542,6 +569,13 @@
     const remainToNext = nextMilestone ? Math.max(1, nextMilestone.at - state.totalSolved) : 0;
     const unlockedCount = Object.keys(state.unlockedMilestones).length;
     const needBackupBanner = state.totalSolved >= 20 && state.totalSolved >= (state.lastBackupPromptAt || 0) + 20;
+    const smartNext = dueCount > 0
+      ? { act: 'go-sprint:DUE:5', title: `優先：${dueCount} 個考點到期 7 天獨立驗證`, sub: '趁記憶剛好要淡化時換題重測，一舉轉成「綠燈真掌握」' }
+      : wrongCount > 0
+        ? { act: 'go-sprint:WEAK:5', title: `優先：先清掉 ${wrongCount} 個弱點／用猜的考點`, sub: '考場失分 80% 來自重複踩雷，5 分鐘把洞補起來最划算' }
+        : mastered < (BANK.totalPoints || 202)
+          ? { act: 'go-case1', title: `推薦：推進第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章故事（剩 ${(BANK.totalPoints || 202) - mastered} 考點）`, sub: '照 5 站流水線把 22 章破完，順手穿插 5 題中級複合特訓' }
+          : { act: 'go-cbt', title: '考前最後一哩：打一場 CBT 50 題模擬考', sub: '目標 L21＋L22 雙科皆 ≥ 75 分，達標就能安心去正式站盲測' };
 
     return {
       picId: currentGalleryItem().id,
@@ -559,18 +593,28 @@
             </div>
           </div>
         ` : ''}
-        <div class="eyebrow">${state.stealth ? 'iPAS 中級 · L21＋L22' : '2035 數據之城 · 6 大案 × L21＋L22'}</div>
+        <div class="eyebrow">${state.stealth ? 'iPAS 中級 · 5 環因果 × L21＋L22' : '2035 數據之城 · 5 站流水線 × 6 大案 × L21＋L22'}</div>
         <h1 class="scene-title">${state.stealth ? 'L21＋L22 考點總覽與練習' : '今天，和華一起拿下考點'}</h1>
+
+        <button type="button" class="smart-next-card" data-act="${smartNext.act}">
+          <span class="smart-next-tag">🎯 今日最划算下一步</span>
+          <b>${esc(smartNext.title)} →</b>
+          <small>${esc(smartNext.sub)}</small>
+        </button>
 
         <div class="hero-actions">
           <button type="button" class="hero-btn primary" data-act="go-case1">
             <b>◈ ${state.stealth ? `${mastered > 0 ? `繼續第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章實戰（已保留 ${mastered}/${BANK.totalPoints} 考點）` : '開始 22 章全考點實戰模式'}` : `故事模式：第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章（已攻克 ${mastered}/${BANK.totalPoints} 考點）`}</b>
-            <small>6 大案件 × 22 個調查章節，邊破案邊把 202 個考點全部攻克（連刷與案例進度互通）</small>
+            <small>6 大案件 × 22 個調查章節，照 5 站因果地圖把 202 個考點全部攻克</small>
           </button>
           <button type="button" class="hero-btn" data-act="go-sprint:ALL:0">
             <b>▶ ${state.stealth ? '開始無縫連刷練習' : '開始和華無縫連刷（自由刷題／間隔複習）'}</b>
             <small>202 考點 · ${BANK.totalItems} 道變式題${!state.stealth && nextMilestone ? ` · 再 ${remainToNext} 題解鎖《${esc(nextMilestone.title)}》` : ''}</small>
           </button>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:12.5px;border-color:var(--gold)" data-act="go-exam-drill">🔥 中級複合＋Python 特訓 (40題)</button>
+            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:12.5px;border-color:var(--teal)" data-act="go-cbt">⏱ CBT 模擬考場 (50題/90分)</button>
+          </div>
           <div class="quick-session-row" aria-label="上班族碎片時間模式">
             <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:5"><b>5 分鐘</b><small>5 題</small></button>
             <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:10"><b>10 分鐘</b><small>10 題</small></button>
@@ -1075,6 +1119,7 @@
     }
 
     // Phase 1: Chapter Story Opening + Full Learning Map!
+    const ring = getExam()?.ringForTopic?.(ch.topic) || null;
     return {
       picId: ch.pic,
       castPhoto: useCastStage ? castInfo : null,
@@ -1085,6 +1130,7 @@
       html: `
         ${caseSwitcherHtml}
         ${chapterStripHtml}
+        ${ring ? `<div class="causal-coord">📍 <b>因果座標・${esc(ring.station)}</b>｜${esc(ring.why)}</div>` : ''}
         <div class="eyebrow">${esc(ch.scene)}</div>
         <h1 class="scene-title">${esc(ch.title)}</h1>
         <div class="card">
@@ -1255,6 +1301,71 @@
       `;
     }).join('');
 
+    const rings = getExam()?.CAUSAL_RINGS || [];
+    const causalHtml = rings.length ? `
+      <div class="card" style="margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+          <h2 style="margin:0">🔗 5 環因果全景地圖</h2>
+          <span class="pill" style="margin:0">只考這 5 環・22 主題・202 考點（不考 L23）</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">綠＝7 天獨立驗證通過 · 黃＝初過待 7 天驗證 · 灰＝尚未學習</div>
+        ${rings.map((r) => {
+          const rTopics = BANK.topics.filter((t) => r.topics.includes(t.id));
+          const ptIds = rTopics.flatMap((t) => t.pointIds);
+          const total = ptIds.length || 1;
+          let verified = 0; let learned = 0;
+          for (const id of ptIds) {
+            if (state.pointProgress[id]?.stage >= 2) verified += 1;
+            else if (state.masteredPoints[id]) learned += 1;
+          }
+          const unseen = Math.max(0, ptIds.length - verified - learned);
+          const vPct = Math.round((verified / total) * 100);
+          const lPct = Math.round((learned / total) * 100);
+          return `
+            <div class="causal-ring">
+              <div class="causal-ring-head">
+                <b>${esc(r.station)}</b>
+                <button type="button" class="mini-pill" data-act="drawer-sprint:${r.id}">開刷本環 →</button>
+              </div>
+              <div class="causal-ring-why">${esc(r.because)}</div>
+              <div class="tri-bar"><span class="tri-g" style="width:${vPct}%"></span><span class="tri-y" style="width:${lPct}%"></span></div>
+              <div class="causal-ring-meta">
+                <span>🟢 獨立驗證 ${verified}</span>
+                <span>🟡 初過待驗 ${learned}</span>
+                <span>⚪ 未學 ${unseen}</span>
+                <span>共 ${ptIds.length} 考點</span>
+              </div>
+              ${r.nextArrow ? `<div class="causal-arrow">${esc(r.nextArrow)}</div>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : '';
+
+    const chk = state.examChecklist || { brochure: false, cbt75: false, sealed: false };
+    const bestL21 = Math.max(0, ...(state.cbtHistory || []).filter((x) => x.subject === 'L21').map((x) => x.score));
+    const bestL22 = Math.max(0, ...(state.cbtHistory || []).filter((x) => x.subject === 'L22').map((x) => x.score));
+    const cbtReady = chk.cbt75 || (bestL21 >= 75 && bestL22 >= 75);
+    const checklistHtml = `
+      <div class="card" style="margin-bottom:10px">
+        <h2 style="margin:0 0 6px">📋 考前 3 步通關檢核卡</h2>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">把這 3 件真考門檻打勾，進 2027 年 4 月考場最有底氣：</div>
+        <button type="button" class="check-row ${chk.brochure ? 'done' : ''}" data-act="toggle-check:brochure">
+          <span>${chk.brochure ? '☑' : '☐'}</span>
+          <span><b>1. 核對當期官方簡章與命題範圍</b><small>報考前至 iPAS 官網確認 116 年度 L21／L22 是否有增修條目</small></span>
+        </button>
+        <div style="margin:-2px 0 8px 26px;font-size:12px"><a href="https://www.ipas.org.tw" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline">前往 iPAS 官方網站（ipas.org.tw）↗</a></div>
+        <button type="button" class="check-row ${cbtReady ? 'done' : ''}" data-act="toggle-check:cbt75">
+          <span>${cbtReady ? '☑' : '☐'}</span>
+          <span><b>2. 手機 CBT 雙科模擬考皆達 ≥ 75 分</b><small>目前最高：L21 ${bestL21 || '—'} 分 · L22 ${bestL22 || '—'} 分（70 及格，75 分為安全綠燈）</small></span>
+        </button>
+        <button type="button" class="check-row ${chk.sealed ? 'done' : ''}" data-act="toggle-check:sealed">
+          <span>${chk.sealed ? '☑' : '☐'}</span>
+          <span><b>3. 考前 2 週至正式站完成「封存模考」盲測</b><small>正式站封存題目平時絕不外流，留給考前做最真實的一次實力校準</small></span>
+        </button>
+      </div>
+    `;
+
     return `
       <input type="search" id="map-search" class="search-input" value="${esc(query || '')}" placeholder="搜尋考點關鍵字（例如：混淆矩陣、JOIN、RAG、p值）...">
       ${searchHtml}
@@ -1267,15 +1378,18 @@
           <div class="map-bar-track"><div class="map-bar-fill" style="width:${Math.max(pct, mastered > 0 ? 3 : 0)}%"></div></div>
         </div>
       </div>
+      ${causalHtml}
+      ${checklistHtml}
       <div class="map-district-grid">${districtsHtml}</div>
     `;
   }
 
   function openMapDrawer() {
-    $('drawer-title').textContent = '全貌地圖 · 22 主題與關鍵字搜尋';
+    $('drawer-title').textContent = '全貌地圖 · 5 環因果、22 主題與考前檢核';
     $('drawer-body').innerHTML = renderMapBody('');
     $('drawer').showModal();
     if (!bankLoaded) ensureBankLoaded();
+    if (!getExam()) ensureExamLoaded().then(() => { if ($('drawer').open) $('drawer-body').innerHTML = renderMapBody(''); });
   }
 
   function encodeSave() {
@@ -1410,7 +1524,7 @@
     if (brandEl) brandEl.textContent = state.stealth ? 'iPAS 數據分析筆記' : '數據偵探社';
 
     const root = $('shell-root');
-    if (root) root.classList.toggle('stealth', !!state.stealth);
+    if (root) root.classList.toggle('stealth', !!(state.stealth || view.hideStage));
 
     const gItem = currentGalleryItem(view.picId);
     const castPhoto = !state.stealth && view.castPhoto ? view.castPhoto : null;
@@ -1646,6 +1760,350 @@
     };
   }
 
+  function getExamDrillPool() {
+    const ex = getExam();
+    if (!ex) return [];
+    const f = state.examDrillFilter || 'ALL';
+    if (f === 'COMPLEX') return ex.COMPLEX_ITEMS || [];
+    if (f === 'PYTHON') return ex.PYTHON_ITEMS || [];
+    return [...(ex.COMPLEX_ITEMS || []), ...(ex.PYTHON_ITEMS || [])];
+  }
+
+  function renderExamDrillView() {
+    const ex = getExam();
+    if (!ex) {
+      return { picId: 'g11', videoKey: 'lesson', voiceKey: 'hello', speaker: '華 · 中級實戰特訓', caption: '「正在載入 40 道中級複合＋Python 程式特訓題…」', html: '<div class="card"><p>載入中級實戰特訓題庫中…</p></div>' };
+    }
+    const pool = getExamDrillPool();
+    const idx = (state.examDrillIdx || 0) % Math.max(1, pool.length);
+    const it = pool[idx];
+    const picked = state.examDrillPicked;
+    const isPy = !!it.code;
+    const zhouCast = getMods().CAST?.zhou || null;
+    const letters = ['A', 'B', 'C', 'D'];
+    const ok = picked !== null && picked === it.ans;
+    return {
+      picId: isPy ? 'g18' : 'g11',
+      castPhoto: isPy && !state.stealth && zhouCast ? zhouCast : null,
+      videoKey: 'lesson',
+      voiceKey: picked === null ? 'hello' : ok ? 'right1' : 'wrong',
+      speaker: isPy ? '周明哲 · Python 程式白話特訓' : '華 · 跨 5 環複合長題特訓',
+      caption: picked === null
+        ? (isPy ? '「別怕程式碼，我一行一行翻成白話陪你看輸出！」' : '「中級最愛把 2~3 個環節綁在同一題，先找題幹真正的瓶頸！」')
+        : (ok ? '「漂亮！這題就是真考場的節奏，直接拿下！」' : '「差一點踩雷！看下方 5 環掃雷／白話翻譯，下次一定一眼識破。」'),
+      html: `
+        <div class="eyebrow">🔥 中級真考實戰特訓 · 第 ${idx + 1} / ${pool.length} 題</div>
+        <div class="filter-row">
+          <button type="button" class="filter-chip ${state.examDrillFilter === 'ALL' ? 'active' : ''}" data-act="exam-filter:ALL">全部 40 題</button>
+          <button type="button" class="filter-chip ${state.examDrillFilter === 'COMPLEX' ? 'active' : ''}" data-act="exam-filter:COMPLEX">跨 5 環複合長題 (25)</button>
+          <button type="button" class="filter-chip ${state.examDrillFilter === 'PYTHON' ? 'active' : ''}" data-act="exam-filter:PYTHON">Python/Pandas 閱讀 (15)</button>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+            <span class="q-point-tag">${esc(it.rings || (isPy ? 'Python/Pandas 實戰' : '跨環節複合'))}</span>
+            <span style="font-size:11.5px;color:var(--muted)">${esc(it.topic)}</span>
+          </div>
+          ${it.code ? `<pre class="lab-code">${esc(it.code)}</pre>` : ''}
+          <div class="question-stem">${esc(it.ask)}</div>
+          <div class="choice-list">
+            ${it.options.map((opt, i) => {
+              let cls = '';
+              if (picked !== null) {
+                if (i === it.ans) cls = 'correct';
+                else if (i === picked) cls = 'wrong';
+              }
+              return `<button type="button" class="choice-btn ${cls}" data-act="exam-ans:${i}"${picked !== null ? ' disabled' : ''}><b>${letters[i]}.</b> ${esc(opt)}</button>`;
+            }).join('')}
+          </div>
+          ${picked !== null ? `
+            <div class="feedback ${ok ? '' : 'warn'}">
+              <b>${ok ? '✓ 命中正解！' : `✕ 正解是 ${letters[it.ans]}`}</b>
+              <p style="margin:4px 0">${esc(it.why)}</p>
+              ${it.scanTip ? `<div class="evidence-box" style="margin-top:6px"><b>🧭 5 環掃雷法</b>${esc(it.scanTip)}</div>` : ''}
+              ${it.zhouTip ? `<div class="evidence-box" style="margin-top:6px"><b>💻 周明哲白話翻譯</b>${esc(it.zhouTip)}</div>` : ''}
+            </div>
+          ` : ''}
+        </div>
+        <div class="sticky-next">
+          <button type="button" class="primary" data-act="exam-next">${picked !== null ? '下一題 →' : '跳過換下一題 →'}</button>
+          <button type="button" class="secondary" data-act="go-cbt">去 CBT 模擬考</button>
+          <button type="button" class="secondary" data-act="go-home">回首頁</button>
+        </div>
+      `
+    };
+  }
+
+  function stopCbtTimer() {
+    if (cbtTimerId) { clearInterval(cbtTimerId); cbtTimerId = null; }
+  }
+
+  function formatCbtClock(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function buildCbtPaper(subject) {
+    const ex = getExam() || { COMPLEX_ITEMS: [], PYTHON_ITEMS: [] };
+    const letters = ['A', 'B', 'C', 'D'];
+    const paper = [];
+    const seenAsk = new Set();
+    const pushItem = (q) => {
+      if (!q || seenAsk.has(q.ask)) return;
+      seenAsk.add(q.ask);
+      paper.push(q);
+    };
+    const shuffle = (arr) => {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+
+    if (subject === 'L22') {
+      // ~25% (12 items) Python/Pandas code-reading items + ~8 L22 complex items + 30 non-sealed L22 bank items
+      for (const p of shuffle(ex.PYTHON_ITEMS || []).slice(0, 12)) {
+        pushItem({ id: p.id, baseId: null, topic: p.topic, code: p.code, ask: p.ask, options: p.options, ans: p.ans, why: p.why, tag: 'Python 程式閱讀' });
+      }
+      for (const c of shuffle((ex.COMPLEX_ITEMS || []).filter((x) => x.topic.startsWith('L22'))).slice(0, 8)) {
+        pushItem({ id: c.id, baseId: null, topic: c.topic, code: null, ask: c.ask, options: c.options, ans: c.ans, why: c.why, tag: c.rings || '跨環複合' });
+      }
+    } else {
+      // L21: ~10 L21 complex items + 40 non-sealed L21 bank items
+      for (const c of shuffle((ex.COMPLEX_ITEMS || []).filter((x) => x.topic.startsWith('L21'))).slice(0, 10)) {
+        pushItem({ id: c.id, baseId: null, topic: c.topic, code: null, ask: c.ask, options: c.options, ans: c.ans, why: c.why, tag: c.rings || '跨環複合' });
+      }
+    }
+
+    const bankPool = shuffle(BANK.items.filter((q) => q.group.startsWith(subject)));
+    const usedBase = new Set();
+    for (const q of bankPool) {
+      if (paper.length >= 50) break;
+      if (usedBase.has(q.baseId)) continue;
+      usedBase.add(q.baseId);
+      const ansIdx = typeof q.correct === 'number' ? q.correct : letters.indexOf(q.correct);
+      pushItem({ id: q.id, baseId: q.baseId, topic: q.topic, code: null, ask: q.ask, options: q.options, ans: ansIdx, why: q.why, tag: q.name });
+    }
+    for (const q of bankPool) {
+      if (paper.length >= 50) break;
+      const ansIdx = typeof q.correct === 'number' ? q.correct : letters.indexOf(q.correct);
+      pushItem({ id: q.id, baseId: q.baseId, topic: q.topic, code: null, ask: q.ask, options: q.options, ans: ansIdx, why: q.why, tag: q.name });
+    }
+    return shuffle(paper.slice(0, 50));
+  }
+
+  function startCbtExam(subject) {
+    stopCbtTimer();
+    const items = buildCbtPaper(subject);
+    if (!items.length) return;
+    cbtSession = {
+      subject,
+      items,
+      answers: {},
+      idx: 0,
+      startedAt: Date.now(),
+      durationSec: 5400,
+      submitted: false,
+      result: null
+    };
+    if (typeof setInterval === 'function') {
+      cbtTimerId = setInterval(() => {
+        if (!cbtSession || cbtSession.submitted) { stopCbtTimer(); return; }
+        const remain = cbtSession.durationSec - Math.floor((Date.now() - cbtSession.startedAt) / 1000);
+        const el = $('cbt-timer');
+        if (el) el.textContent = formatCbtClock(remain);
+        if (remain <= 0) submitCbtExam();
+      }, 1000);
+    }
+    state.tab = 'cbt';
+    renderStory();
+    scrollTop();
+  }
+
+  function submitCbtExam() {
+    if (!cbtSession || cbtSession.submitted) return;
+    stopCbtTimer();
+    let right = 0;
+    const topicMiss = {};
+    const missedItems = [];
+    cbtSession.items.forEach((it, i) => {
+      const picked = cbtSession.answers[i];
+      if (picked === it.ans) {
+        right += 1;
+      } else {
+        topicMiss[it.topic] = (topicMiss[it.topic] || 0) + 1;
+        missedItems.push({ num: i + 1, item: it, picked });
+        if (it.baseId && !state.wrongQueue.includes(it.baseId)) {
+          state.wrongQueue.unshift(it.baseId);
+        }
+      }
+    });
+    const total = cbtSession.items.length || 50;
+    const score = Math.round((right / total) * 100);
+    const weakTopics = Object.entries(topicMiss).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    cbtSession.submitted = true;
+    cbtSession.result = { score, right, total, weakTopics, missedItems };
+    state.cbtHistory = [
+      { subject: cbtSession.subject, score, right, total, at: todayKey(), weakTopics: weakTopics.map(([t]) => t) },
+      ...(state.cbtHistory || [])
+    ].slice(0, 20);
+    const bestL21 = Math.max(0, ...state.cbtHistory.filter((x) => x.subject === 'L21').map((x) => x.score));
+    const bestL22 = Math.max(0, ...state.cbtHistory.filter((x) => x.subject === 'L22').map((x) => x.score));
+    if (bestL21 >= 75 && bestL22 >= 75) {
+      state.examChecklist = Object.assign({ brochure: false, cbt75: false, sealed: false }, state.examChecklist, { cbt75: true });
+    }
+    saveState();
+    renderStory();
+    scrollTop();
+  }
+
+  function renderCbtView() {
+    if (!bankLoaded || !getExam()) {
+      return { picId: 'g11', videoKey: 'lesson', voiceKey: 'hello', speaker: '華 · CBT 模擬考場', caption: '「正在組卷（50 題全真模擬考）…」', html: '<div class="card"><p>載入題庫組卷中…</p></div>' };
+    }
+    const letters = ['A', 'B', 'C', 'D'];
+    // 1. In-Exam View (Pure CBT mode: hides Hua, disables hints/skills, live 90m timer)
+    if (cbtSession && !cbtSession.submitted) {
+      const it = cbtSession.items[cbtSession.idx];
+      const answeredCount = Object.keys(cbtSession.answers).length;
+      const remain = cbtSession.durationSec - Math.floor((Date.now() - cbtSession.startedAt) / 1000);
+      const picked = cbtSession.answers[cbtSession.idx];
+      return {
+        picId: 'g11',
+        hideStage: true,
+        videoKey: 'lesson',
+        voiceKey: 'hello',
+        speaker: 'CBT 模擬考進行中',
+        caption: '',
+        html: `
+          <div class="cbt-topbar">
+            <span><b>${cbtSession.subject} CBT 模擬考</b> · 第 ${cbtSession.idx + 1} / ${cbtSession.items.length} 題（已答 ${answeredCount}）</span>
+            <span class="cbt-timer" id="cbt-timer">⏱ ${formatCbtClock(remain)}</span>
+          </div>
+          <div class="card" style="margin-top:0">
+            <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">${esc(it.topic)} · 無提示／無支援／交卷才計分</div>
+            ${it.code ? `<pre class="lab-code">${esc(it.code)}</pre>` : ''}
+            <div class="question-stem">${esc(it.ask)}</div>
+            <div class="choice-list">
+              ${it.options.map((opt, i) => `<button type="button" class="choice-btn ${picked === i ? 'picked' : ''}" data-act="cbt-pick:${i}"><b>${letters[i]}.</b> ${esc(opt)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="sticky-next">
+            <button type="button" class="secondary" data-act="cbt-nav:${Math.max(0, cbtSession.idx - 1)}"${cbtSession.idx === 0 ? ' disabled' : ''}>← 上一題</button>
+            ${cbtSession.idx < cbtSession.items.length - 1
+              ? `<button type="button" class="primary" data-act="cbt-nav:${cbtSession.idx + 1}">下一題 →</button>`
+              : `<button type="button" class="primary" data-act="cbt-submit">交卷評分（已答 ${answeredCount}/${cbtSession.items.length}）</button>`}
+            <button type="button" class="secondary" data-act="cbt-submit">直接交卷</button>
+          </div>
+          <details class="topic-details" style="margin-top:8px">
+            <summary><span>快速跳題卡（已答 ${answeredCount} / ${cbtSession.items.length}）</span><span class="pill" style="margin:0">點擊跳題</span></summary>
+            <div class="cbt-grid">
+              ${cbtSession.items.map((_, i) => `<button type="button" class="cbt-dot ${i === cbtSession.idx ? 'cur' : ''} ${cbtSession.answers[i] !== undefined ? 'ans' : ''}" data-act="cbt-nav:${i}">${i + 1}</button>`).join('')}
+            </div>
+          </details>
+        `
+      };
+    }
+
+    // 2. Result View
+    if (cbtSession && cbtSession.submitted && cbtSession.result) {
+      const r = cbtSession.result;
+      const green = r.score >= 75;
+      const pass = r.score >= 70;
+      const bestL21 = Math.max(0, ...(state.cbtHistory || []).filter((x) => x.subject === 'L21').map((x) => x.score));
+      const bestL22 = Math.max(0, ...(state.cbtHistory || []).filter((x) => x.subject === 'L22').map((x) => x.score));
+      const bothGreen = bestL21 >= 75 && bestL22 >= 75;
+      return {
+        picId: green ? 'g19' : pass ? 'g02' : 'g18',
+        videoKey: green ? 'private' : 'lesson',
+        voiceKey: green ? 'streak' : pass ? 'right1' : 'wrong',
+        speaker: `華 · ${cbtSession.subject} 模擬考成績單`,
+        caption: green
+          ? `「${r.score} 分！超過 75 分安全綠燈了，你上真考場完全站得住腳！」`
+          : pass
+            ? `「${r.score} 分及格了！把下面最弱的 3 個主題再補 5 分，穩上 75 分綠燈！」`
+            : `「${r.score} 分沒關係，錯題我已經幫你自動塞進弱點急救區，我們一起補回來！」`,
+        html: `
+          <div class="milestone-card">
+            <div class="eyebrow">⏱ ${cbtSession.subject} CBT 50 題成績單</div>
+            <h2>${r.score} 分（答對 ${r.right} / ${r.total} 題）· ${green ? '🟢 安全綠燈（≥75）' : pass ? '🟡 達及格線（≥70）' : '🔴 待補強（未達 70）'}</h2>
+            <p>所有漏答與答錯的考點已自動送入「弱點急救」，下次連刷就會針對性出新變式題。</p>
+            ${bothGreen ? `<div class="evidence-box"><b>🏆 雙科綠燈達成（L21 ${bestL21} 分 · L22 ${bestL22} 分）</b>你已經具備上考場實力！建議考前 2 週到正式站打一次「封存模考」盲測，做最後一次真實壓力校準。</div>` : ''}
+          </div>
+          ${r.weakTopics.length ? `
+            <div class="card">
+              <h2>🎯 本次最弱 3 個主題（一鍵特訓）</h2>
+              ${r.weakTopics.map(([tid, cnt]) => {
+                const tObj = BANK.topics.find((t) => t.id === tid);
+                return `<div class="subtopic-row"><div><b>${esc(tid)}</b> · ${esc(tObj ? tObj.name : tid)} <small style="color:var(--warn)">錯 ${cnt} 題</small></div><button type="button" data-act="go-sprint:${esc(tid)}:5">特訓 5 題 →</button></div>`;
+              }).join('')}
+            </div>
+          ` : ''}
+          ${r.missedItems.length ? `
+            <details class="topic-details">
+              <summary><span>檢視本次錯題詳解（共 ${r.missedItems.length} 題）</span><span class="pill" style="margin:0">展開</span></summary>
+              <div style="display:grid;gap:8px;margin-top:8px">
+                ${r.missedItems.slice(0, 20).map((m) => `
+                  <div class="evidence-box">
+                    <b>第 ${m.num} 題（${esc(m.item.topic)}）· 正解 ${letters[m.item.ans]}${m.picked !== undefined ? ` / 你選 ${letters[m.picked]}` : ' / 未作答'}</b>
+                    <div>${esc(m.item.ask)}</div>
+                    <div style="color:var(--teal);margin-top:3px">${esc(m.item.why)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </details>
+          ` : ''}
+          <div class="sticky-next">
+            <button type="button" class="primary" data-act="cbt-exit">回 CBT 考場大廳</button>
+            <button type="button" class="secondary" data-act="go-home">回首頁</button>
+          </div>
+        `
+      };
+    }
+
+    // 3. Lobby View
+    const hist = state.cbtHistory || [];
+    const bestL21 = Math.max(0, ...hist.filter((x) => x.subject === 'L21').map((x) => x.score));
+    const bestL22 = Math.max(0, ...hist.filter((x) => x.subject === 'L22').map((x) => x.score));
+    const bothGreen = bestL21 >= 75 && bestL22 >= 75;
+    return {
+      picId: bothGreen ? 'g19' : 'g11',
+      videoKey: 'lesson',
+      voiceKey: 'hello',
+      speaker: '華 · CBT 電腦化模擬考場',
+      caption: bothGreen ? '「雙科都穩過 75 分了！考前記得去正式站做最後一次封存盲測！」' : '「跟真考場一樣：每科 50 題單選、90 分鐘倒數、不給提示、70 分及格、75 分綠燈。」',
+      html: `
+        <div class="eyebrow">⏱ iPAS 中級 CBT 全真模擬考場（手機版・不碰正式站封存題）</div>
+        <h1 class="scene-title">50 題 · 90 分鐘 · 雙科 ≥ 75 分綠燈</h1>
+        ${bothGreen ? `<div class="milestone-card" style="margin-bottom:8px"><div class="eyebrow">🏆 雙科 75 分安全綠燈達成！</div><p>你的 L21 最高 <b>${bestL21} 分</b>、L22 最高 <b>${bestL22} 分</b>！現在可以安心在考前 2 週前往正式站打「封存模考」盲測驗收。</p></div>` : ''}
+        <div class="stats-row" style="grid-template-columns:1fr 1fr">
+          <div class="stat-box"><b>${bestL21 || '—'} 分</b><small>L21 最高（${bestL21 >= 75 ? '🟢 綠燈' : '目標 ≥75'}）</small></div>
+          <div class="stat-box"><b>${bestL22 || '—'} 分</b><small>L22 最高（${bestL22 >= 75 ? '🟢 綠燈' : '目標 ≥75'}）</small></div>
+        </div>
+        <div class="hero-actions" style="margin-top:8px">
+          <button type="button" class="hero-btn primary" data-act="cbt-start:L21">
+            <b>⏱ 開始 L21 模擬考（50 題・90 分鐘）</b>
+            <small>人工智慧技術應用與規劃（含 10 題跨環複合長題＋40 題實戰題）</small>
+          </button>
+          <button type="button" class="hero-btn" data-act="cbt-start:L22">
+            <b>⏱ 開始 L22 模擬考（50 題・90 分鐘・含 ~25% Python）</b>
+            <small>大數據處理分析與應用（含 12 題 Python/Pandas 程式閱讀＋8 題跨環長題＋30 題實戰題）</small>
+          </button>
+        </div>
+        ${hist.length ? `
+          <div class="card" style="margin-top:8px">
+            <h2>歷次 CBT 模擬考紀錄</h2>
+            ${hist.slice(0, 6).map((h) => `<div class="subtopic-row"><div><b>${esc(h.subject)}</b> · ${h.score} 分（${h.right}/${h.total}）</div><small style="color:${h.score >= 75 ? 'var(--teal)' : h.score >= 70 ? 'var(--gold)' : 'var(--warn)'}">${esc(h.at)}</small></div>`).join('')}
+          </div>
+        ` : ''}
+        <div class="sticky-next"><button type="button" class="secondary" data-act="go-exam-drill">先做 40 題特訓</button><button type="button" class="secondary" data-act="go-home">回首頁</button></div>
+      `
+    };
+  }
+
   function renderStory() {
     ensureShellMounted();
     const view = state.tab === 'sprint'
@@ -1658,7 +2116,11 @@
             ? renderChatView()
             : state.tab === 'mini'
               ? renderMiniView()
-              : renderHomeView();
+              : state.tab === 'exam_drill'
+                ? renderExamDrillView()
+                : state.tab === 'cbt'
+                  ? renderCbtView()
+                  : renderHomeView();
     syncChromeAndStage(view);
     $('story-col').innerHTML = view.html;
   }
@@ -2065,6 +2527,55 @@
       if (!getGames()) ensureGamesLoaded().then(() => { if (state.tab === 'mini') renderStory(); });
       return;
     }
+
+    // === Intermediate Exam Mastery: Causal Checklist, 40-Item Drill & CBT Simulator ===
+    if (cmd === 'toggle-check') {
+      if (!state.examChecklist) state.examChecklist = { brochure: false, cbt75: false, sealed: false };
+      state.examChecklist[a] = !state.examChecklist[a];
+      saveState();
+      if ($('drawer').open) $('drawer-body').innerHTML = renderMapBody('');
+      return;
+    }
+    if (cmd === 'go-exam-drill') {
+      stopCbtTimer();
+      state.tab = 'exam_drill'; state.pendingMilestone = null; state.examDrillPicked = null; saveState(); renderStory(); scrollTop();
+      if (!getExam()) ensureExamLoaded().then(() => { if (state.tab === 'exam_drill') renderStory(); });
+      return;
+    }
+    if (cmd === 'exam-filter') { state.examDrillFilter = a; state.examDrillIdx = 0; state.examDrillPicked = null; saveState(); renderStory(); return; }
+    if (cmd === 'exam-ans') {
+      if (state.examDrillPicked !== null) return;
+      state.examDrillPicked = Number(a);
+      const pool = getExamDrillPool();
+      const it = pool[(state.examDrillIdx || 0) % Math.max(1, pool.length)];
+      sfx(it && state.examDrillPicked === it.ans ? 'ok' : 'wrong');
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'exam-next') { state.examDrillIdx = (state.examDrillIdx || 0) + 1; state.examDrillPicked = null; saveState(); renderStory(); scrollTop(); return; }
+
+    if (cmd === 'go-cbt') {
+      state.tab = 'cbt'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop();
+      Promise.all([ensureBankLoaded(), ensureExamLoaded()]).then(() => { if (state.tab === 'cbt') renderStory(); });
+      return;
+    }
+    if (cmd === 'cbt-start') {
+      Promise.all([ensureBankLoaded(), ensureExamLoaded()]).then(() => startCbtExam(a));
+      return;
+    }
+    if (cmd === 'cbt-pick' && cbtSession && !cbtSession.submitted) {
+      cbtSession.answers[cbtSession.idx] = Number(a);
+      renderStory(); return;
+    }
+    if (cmd === 'cbt-nav' && cbtSession && !cbtSession.submitted) {
+      cbtSession.idx = Math.max(0, Math.min(cbtSession.items.length - 1, Number(a)));
+      renderStory(); scrollTop(); return;
+    }
+    if (cmd === 'cbt-submit' && cbtSession && !cbtSession.submitted) {
+      submitCbtExam(); return;
+    }
+    if (cmd === 'cbt-exit') {
+      stopCbtTimer(); cbtSession = null; state.tab = 'cbt'; renderStory(); scrollTop(); return;
+    }
     if (cmd === 'mini-mode') { state.miniMode = a; state.swipeLast = null; saveState(); renderStory(); return; }
     if (cmd === 'swipe-ans') {
       const cards = getGames()?.SWIPE_CARDS || [];
@@ -2244,4 +2755,5 @@
   });
   ensureLabsLoaded().then(() => { if (state.tab === 'case1' || state.tab === 'labs') renderStory(); });
   ensureGamesLoaded().then(() => { if (state.tab === 'home' || state.tab === 'chat' || state.tab === 'mini' || state.chapterPhase === 'spot' || state.chapterPhase === 'boss') renderStory(); });
+  ensureExamLoaded().then(() => { if (state.tab === 'case1' || state.tab === 'exam_drill' || state.tab === 'cbt') renderStory(); });
 })();

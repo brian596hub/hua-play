@@ -1097,3 +1097,123 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
   background: var(--warn);
   color: #1b140d;
 }
+
+/* === 5-Ring Causal Map, Smart Next Card, Checklist & CBT Simulator === */
+.smart-next-card {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  margin: 4px 0 8px;
+  border-radius: 12px;
+  border: 1px solid var(--teal);
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.14), rgba(244, 196, 114, 0.08));
+  color: var(--ink);
+  cursor: pointer;
+}
+.smart-next-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--teal);
+  margin-bottom: 2px;
+}
+.smart-next-card b { display: block; font-size: 13.5px; margin-bottom: 2px; }
+.smart-next-card small { display: block; font-size: 11.5px; color: var(--muted); }
+
+.causal-coord {
+  margin: 6px 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border-left: 3px solid var(--teal);
+  background: rgba(45, 212, 191, 0.09);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.causal-ring {
+  padding: 9px 10px;
+  margin-bottom: 8px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.causal-ring-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.causal-ring-why { font-size: 12px; color: var(--muted); margin: 4px 0 6px; line-height: 1.4; }
+.tri-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.22);
+}
+.tri-g { background: #34d399; height: 100%; }
+.tri-y { background: #f4c472; height: 100%; }
+.causal-ring-meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.causal-arrow {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+  font-size: 11.5px;
+  color: var(--gold);
+  font-weight: 600;
+}
+.check-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.check-row.done { border-color: var(--teal); background: rgba(45, 212, 191, 0.12); }
+.check-row b { display: block; font-size: 12.5px; }
+.check-row small { display: block; font-size: 11px; color: var(--muted); }
+
+.cbt-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--teal);
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+.cbt-timer { font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+.cbt-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+.cbt-dot {
+  min-height: 30px;
+  padding: 2px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.cbt-dot.ans { border-color: var(--teal); background: rgba(45, 212, 191, 0.16); color: var(--ink); }
+.cbt-dot.cur { border-color: var(--gold); font-weight: 800; color: var(--gold); }
