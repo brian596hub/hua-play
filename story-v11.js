@@ -1045,7 +1045,7 @@
 
     if (isWall) {
       const doneChapters = chapters.filter((x) => { const p = chapterTopicProgress(x.topic); return p.total > 0 && p.done >= p.total; });
-      const unlockedMs = MILESTONES.filter((m) => state.unlockedMilestones[m.at]);
+      const unlockedMs = MILESTONES.filter((m) => (state.totalSolved || 0) >= m.at || state.unlockedMilestones[m.at]);
       const baseItems = getGames()?.BASE_ITEMS || [];
       return {
         picId: 'g14', videoKey: 'case', voiceKey: 'hello',
@@ -1069,6 +1069,26 @@
               }).join('')}
             </div>
             <div class="redline-link">━━ 99% 漏報 → 消失 30 人 → 第 42 條假規章 → 竄改統計 → 資料洩漏 → 華的秘密 ━━</div>
+          </div>
+          <div class="card">
+            <h2>📁 已破案章節卷宗（${doneChapters.length} / 22 章・隨時回顧故事與考點）</h2>
+            ${doneChapters.length ? doneChapters.map((dc) => {
+              const g = getMods().CHAPTER_GUIDES?.[dc.topic];
+              return `
+                <details class="topic-details">
+                  <summary>
+                    <span>✓ 第 ${String(dc.num).padStart(2, '0')} 章 · ${esc(dc.short)}</span>
+                    <span class="pill" style="margin:0">${esc(dc.topic)}</span>
+                  </summary>
+                  <div style="margin-top:6px;line-height:1.6">
+                    <div><b>🎬 案情回顧：</b>${esc(dc.closing || dc.opening)}</div>
+                    ${g?.mantra ? `<div class="cheat-mantra" style="margin:6px 0">💡 <b>考場口訣：</b>${esc(g.mantra)}</div>` : ''}
+                    <div style="color:var(--muted);margin-top:4px">${esc(dc.goal)}</div>
+                    <div style="margin-top:6px"><button type="button" class="mini-pill" data-act="pick-chapter:${dc.num}">回到本章重溫 →</button></div>
+                  </div>
+                </details>
+              `;
+            }).join('') : '<p style="color:var(--muted)">破完任一章節後，該章的故事時間軸與考點精華就會自動收錄在這裡！</p>'}
           </div>
           ${!state.stealth && baseItems.length ? `
             <div class="card">
