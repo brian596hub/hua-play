@@ -1219,3 +1219,126 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 }
 .cbt-dot.ans { border-color: var(--teal); background: rgba(45, 212, 191, 0.16); color: var(--ink); }
 .cbt-dot.cur { border-color: var(--gold); font-weight: 800; color: var(--gold); }
+
+/* === Hua 1-Minute Classroom, Visual Cheat Cards & Learn-First Gate === */
+.teach-dots {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.teach-dots span {
+  flex: 1;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--border);
+  opacity: 0.45;
+  transition: background 0.2s ease, opacity 0.2s ease;
+}
+.teach-dots span.done { background: var(--teal); opacity: 0.85; }
+.teach-dots span.on { background: var(--gold); opacity: 1; }
+
+.teach-pt {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--teal);
+  margin: 8px 0;
+}
+.teach-pt.done { border-left-color: var(--gold); opacity: 0.92; }
+.teach-pt-name {
+  font-weight: 800;
+  color: var(--ink);
+  font-size: 1rem;
+  margin-bottom: 4px;
+}
+.teach-pt-desc {
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.cheat-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.cheat-title {
+  font-weight: 800;
+  color: var(--gold);
+  font-size: 0.96rem;
+  margin-bottom: 8px;
+}
+.cheat-rows {
+  display: grid;
+  gap: 7px;
+}
+.cheat-row {
+  display: grid;
+  grid-template-columns: minmax(112px, auto) 1fr;
+  gap: 8px;
+  align-items: start;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.cheat-key {
+  font-weight: 800;
+  color: var(--teal);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.cheat-val {
+  color: var(--ink);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.cheat-mantra {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(234, 194, 138, 0.35);
+  color: var(--ink);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.learn-gate {
+  margin-top: 10px;
+  border-radius: 13px;
+  border: 1.5px solid var(--teal);
+  background: var(--teal-soft);
+  padding: 12px 14px;
+}
+.learn-gate-head {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--teal);
+  margin-bottom: 6px;
+}
+.learn-gate-body {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.96rem;
+  line-height: 1.6;
+}
+.learn-gate-topic {
+  font-weight: 850;
+  color: var(--gold);
+  font-size: 0.98rem;
+}
+.learn-gate-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+@media (max-width: 520px) {
+  .cheat-row { grid-template-columns: 1fr; gap: 3px; }
+}

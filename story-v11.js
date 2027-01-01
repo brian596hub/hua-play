@@ -283,6 +283,9 @@
       examDrillPicked: null,
       examDrillWeak: {},
       examDrillGuessFlag: false,
+      learnFirst: true,
+      taughtChapters: {},
+      teachCardIdx: 0,
       cbtHistory: []
     };
   }
@@ -811,6 +814,7 @@
           <div class="q-tools-row">
             <span class="q-point-tag">${prefix}${esc(q.name)}</span>
             <div class="q-mini-btns">
+              <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first" title="先看觀念再亮出選項">🎓 邊學邊練</button>
               <button type="button" class="mini-pill" data-act="open-skills">⚡ 支援</button>
               ${q.lesson ? `<button type="button" id="btn-hint-toggle" class="mini-pill ${currentQ.hintOpen ? 'teal-on' : ''}" data-act="toggle-hint">💡 提示</button>` : ''}
               <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？用猜的</button>
@@ -819,6 +823,7 @@
           </div>
           <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
           <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw, q)}</div>
+          ${state.learnFirst && !currentQ.lessonRead && currentQ.picked === null && q.lesson ? buildLearnFirstGateHTML(q) : `
           <div class="choice-list" id="sprint-choices">
             ${currentQ.order.map((origIdx, dispIdx) => {
               const labelLetter = letters[dispIdx];
@@ -831,6 +836,7 @@
               return `<button type="button" class="choice-btn ${cls}" data-orig="${origIdx}" data-act="ans:${origIdx}"${currentQ.picked !== null ? ' disabled' : ''}><b>${labelLetter}.</b> ${esc(q.options[origIdx])}</button>`;
             }).join('')}
           </div>
+          `}
           <div id="sprint-result-slot">${currentQ.picked !== null ? buildFeedbackHTML(q, currentQ.correct, currentQ.confidence === 'guess', pInfo) : ''}</div>
         </div>
       `
@@ -1039,6 +1045,81 @@
       };
     }
 
+    // Phase 1.5: Hua's 1-Minute Pre-Case Classroom (analogy + visual cheat card + bite-sized point lessons)
+    if (state.chapterPhase === 'teach') {
+      const guide = getMods().CHAPTER_GUIDES?.[ch.topic] || null;
+      const cards = [];
+      cards.push({
+        title: `案前 1 分鐘・白話聽懂《${ch.short}》`,
+        body: `
+          ${guide?.analogy ? `
+            <div class="dialogue hua">
+              <span class="speaker">${state.stealth ? '白話生活比喻' : '華（生活比喻）'}</span><br>
+              ${esc(guide.analogy)}
+            </div>
+          ` : `<p>${esc(ch.goal)}</p>`}
+          ${buildVisualCheatHTML(ch.topic)}
+        `
+      });
+      if (bankLoaded) {
+        const seen = new Set();
+        const topicPts = [];
+        for (const it of BANK.items) {
+          if (it.topic === ch.topic && !seen.has(it.baseId)) {
+            seen.add(it.baseId);
+            topicPts.push({ name: it.name, lesson: it.lesson, done: !!state.masteredPoints[it.baseId] });
+          }
+        }
+        const chunkSize = 3;
+        for (let i = 0; i < topicPts.length; i += chunkSize) {
+          const slice = topicPts.slice(i, i + chunkSize);
+          cards.push({
+            title: `本章核心考點速覽（${i + 1}～${Math.min(i + chunkSize, topicPts.length)} / ${topicPts.length}）`,
+            body: slice.map((pt) => `
+              <div class="teach-pt ${pt.done ? 'done' : ''}">
+                <div class="teach-pt-name">${pt.done ? '✓ ' : '◆ '}${esc(pt.name)}</div>
+                <div class="teach-pt-desc">${esc(pt.lesson || '進入實戰題即可透過範例與解析掌握本考點。')}</div>
+              </div>
+            `).join('')
+          });
+        }
+      } else {
+        cards.push({
+          title: '正在展開本章考點筆記…',
+          body: '<p style="color:var(--muted)">載入考點說明中，稍候 1 秒即可滑動瀏覽。</p>'
+        });
+      }
+      const cIdx = Math.max(0, Math.min(cards.length - 1, state.teachCardIdx || 0));
+      const curCard = cards[cIdx];
+      const isLast = cIdx === cards.length - 1;
+      return {
+        picId: ch.pic,
+        castPhoto: null,
+        videoKey: 'lesson',
+        voiceKey: 'hello',
+        speaker: `華 · 第 ${String(ch.num).padStart(2, '0')} 章案前小教室`,
+        caption: isLast ? '「重點都抓到了吧？現在馬上進考題，保證不用盲猜！」' : '「別急著寫題目，我先花 1 分鐘用白話帶你看懂這章的核心！」',
+        html: `
+          ${caseSwitcherHtml}
+          <div class="sprint-bar">
+            <span>📖 <b>第${String(ch.num).padStart(2, '0')}章小教室</b> · 第 <b>${cIdx + 1}/${cards.length}</b> 張教學卡</span>
+            <button type="button" class="scope-toggle" data-act="ch-start">跳過直接開考</button>
+          </div>
+          <div class="card" style="margin-top:0">
+            <div class="teach-dots" aria-hidden="true">${cards.map((_, i) => `<span class="${i === cIdx ? 'on' : i < cIdx ? 'done' : ''}"></span>`).join('')}</div>
+            <h2 style="margin:6px 0 10px">${esc(curCard.title)}</h2>
+            ${curCard.body}
+          </div>
+          <div class="sticky-next">
+            ${cIdx > 0 ? `<button type="button" class="secondary" data-act="ch-teach:${cIdx - 1}">← 上一張</button>` : `<button type="button" class="secondary" data-act="ch-open">回開場</button>`}
+            ${isLast
+              ? `<button type="button" class="primary" data-act="ch-teach-done">🎯 聽懂了！馬上驗收本章考題 →</button>`
+              : `<button type="button" class="primary" data-act="ch-teach:${cIdx + 1}">懂了，下一張（${cIdx + 2}/${cards.length}）→</button>`}
+          </div>
+        `
+      };
+    }
+
     // Phase 2: Playing the chapter's real topic points inside Story Mode!
     if (state.chapterPhase === 'play') {
       if (!bankLoaded) {
@@ -1068,6 +1149,7 @@
           <div class="sprint-bar">
             <span><b>第${String(ch.num).padStart(2, '0')}章</b> · ${esc(ch.topic)} · 進度 <b>${prog.done}/${prog.total}</b></span>
             <div style="display:flex;gap:4px">
+              <button type="button" class="scope-toggle" data-act="ch-teach:0">📖 小教室</button>
               <button type="button" class="scope-toggle" data-act="ch-open">回開場</button>
               ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="scope-toggle" data-act="ch-close">看結案</button>' : ''}
             </div>
@@ -1076,6 +1158,7 @@
             <div class="q-tools-row">
               <span class="q-point-tag">線索考點：${esc(q.name)}</span>
               <div class="q-mini-btns">
+                <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first" title="先看觀念再亮出選項">🎓 邊學邊練</button>
                 <button type="button" class="mini-pill" data-act="open-skills">⚡ 支援</button>
                 ${q.lesson ? `<button type="button" id="btn-hint-toggle" class="mini-pill ${currentQ.hintOpen ? 'teal-on' : ''}" data-act="toggle-hint">💡 提示</button>` : ''}
                 <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？用猜的</button>
@@ -1084,6 +1167,7 @@
             </div>
             <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
             <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw, q)}</div>
+            ${state.learnFirst && !currentQ.lessonRead && currentQ.picked === null && q.lesson ? buildLearnFirstGateHTML(q) : `
             <div class="choice-list" id="sprint-choices">
               ${currentQ.order.map((origIdx, dispIdx) => {
                 const labelLetter = letters[dispIdx];
@@ -1096,6 +1180,7 @@
                 return `<button type="button" class="choice-btn ${cls}" data-orig="${origIdx}" data-act="ans:${origIdx}"${currentQ.picked !== null ? ' disabled' : ''}><b>${labelLetter}.</b> ${esc(q.options[origIdx])}</button>`;
               }).join('')}
             </div>
+            `}
             <div id="sprint-result-slot">${currentQ.picked !== null ? buildFeedbackHTML(q, currentQ.correct, currentQ.confidence === 'guess', pInfo) : ''}</div>
           </div>
         `
@@ -1134,6 +1219,7 @@
 
     // Phase 1: Chapter Story Opening + Full Learning Map!
     const ring = getExam()?.ringForTopic?.(ch.topic) || null;
+    const alreadyTaught = !!(state.taughtChapters && state.taughtChapters[ch.num]);
     return {
       picId: ch.pic,
       castPhoto: useCastStage ? castInfo : null,
@@ -1152,7 +1238,13 @@
           <div class="evidence-box"><b>本章學習全貌（${esc(ch.topic)} · 已完成 ${prog.done}/${prog.total} 考點）</b>${esc(ch.goal)}</div>
         </div>
         <div class="sticky-next">
-          <button type="button" class="primary" data-act="ch-start">${prog.done > 0 && prog.done < prog.total ? `繼續本章調查（剩 ${prog.total - prog.done} 個考點）→` : `開始本章調查（共 ${prog.total} 個考點）→`}</button>
+          ${!alreadyTaught ? `
+            <button type="button" class="primary" data-act="ch-teach:0">📖 先聽華講解本章重點（1 分鐘）→</button>
+            <button type="button" class="secondary" data-act="ch-start">⚡ 直接開考</button>
+          ` : `
+            <button type="button" class="primary" data-act="ch-start">${prog.done > 0 && prog.done < prog.total ? `繼續本章調查（剩 ${prog.total - prog.done} 個考點）→` : `開始本章調查（共 ${prog.total} 個考點）→`}</button>
+            <button type="button" class="secondary" data-act="ch-teach:0">📖 重看小教室</button>
+          `}
           ${prog.done >= prog.total && prog.total > 0 ? '<button type="button" class="secondary" data-act="ch-close">看結案劇情</button>' : ''}
         </div>
       `
@@ -2533,6 +2625,38 @@
       if (ch) { state.activeChapterNum = ch.num; state.activeCase = ch.caseId; }
       state.chapterPhase = 'open'; state.storyCastFocus = 'cast';
       saveState(); renderStory(); scrollTop(); return;
+    }
+    if (cmd === 'ch-teach') {
+      state.chapterPhase = 'teach';
+      state.teachCardIdx = Number(a) || 0;
+      saveState(); renderStory(); scrollTop();
+      if (!bankLoaded) ensureBankLoaded().then(() => { if (state.chapterPhase === 'teach') renderStory(); });
+      if (!window.PLAY_MODULES) ensureLabsLoaded().then(() => { if (state.chapterPhase === 'teach') renderStory(); });
+      return;
+    }
+    if (cmd === 'ch-teach-done') {
+      if (!state.taughtChapters) state.taughtChapters = {};
+      state.taughtChapters[state.activeChapterNum || 1] = true;
+      state.chapterPhase = 'play';
+      const chapters = getMods().CHAPTERS_22 || [];
+      const ch = chapters.find((c) => c.num === state.activeChapterNum) || chapters[0];
+      if (!bankLoaded) {
+        saveState(); renderStory();
+        ensureBankLoaded().then(() => { if (ch) currentQ = pickChapterQuestion(ch.topic, null); renderStory(); });
+        return;
+      }
+      if (ch) currentQ = pickChapterQuestion(ch.topic, null);
+      saveState(); renderStory(); scrollTop(); return;
+    }
+    if (cmd === 'toggle-learn-first') {
+      state.learnFirst = !state.learnFirst;
+      if (!state.learnFirst && currentQ) currentQ.lessonRead = true;
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'reveal-choices' && currentQ) {
+      currentQ.lessonRead = true;
+      sfx('stamp');
+      renderStory(); return;
     }
     if (cmd === 'ch-start') {
       state.chapterPhase = 'play';
