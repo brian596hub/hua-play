@@ -2689,7 +2689,7 @@
     }
     if (cmd === 'toggle-learn-first') {
       state.learnFirst = !state.learnFirst;
-      if (!state.learnFirst && currentQ) currentQ.lessonRead = true;
+      if (currentQ && currentQ.picked === null) currentQ.lessonRead = !state.learnFirst;
       saveState(); renderStory(); return;
     }
     if (cmd === 'reveal-choices' && currentQ) {
