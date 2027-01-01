@@ -289,6 +289,8 @@
       teachQuizPicked: null,
       vnStep: 0,
       vnChoice: null,
+      caseBookmarks: {},
+      chapterBookmarks: {},
       cbtHistory: []
     };
   }
@@ -2742,18 +2744,50 @@
       return;
     }
     if (cmd === 'pick-case') {
-      state.tab = 'case1'; state.activeCase = a; state.chapterPhase = 'open'; state.storyCastFocus = 'cast';
-      state.vnStep = 0; state.vnChoice = null; state.teachQuizPicked = null;
-      const chapters = getMods().CHAPTERS_22 || [];
-      const firstCh = chapters.find((c) => c.caseId === a);
-      if (firstCh) state.activeChapterNum = firstCh.num;
+      if (!state.caseBookmarks) state.caseBookmarks = {};
+      if (!state.chapterBookmarks) state.chapterBookmarks = {};
+      // Save current case & chapter exact spot before leaving
+      if (state.activeCase && state.activeCase !== 'wall') {
+        state.caseBookmarks[state.activeCase] = {
+          chapterNum: state.activeChapterNum || 1,
+          phase: state.chapterPhase || 'open',
+          vnStep: state.vnStep || 0,
+          vnChoice: state.vnChoice ?? null,
+          teachCardIdx: state.teachCardIdx || 0,
+          teachQuizPicked: state.teachQuizPicked ?? null
+        };
+        state.chapterBookmarks[state.activeChapterNum || 1] = {
+          vnStep: state.vnStep || 0,
+          vnChoice: state.vnChoice ?? null,
+          teachCardIdx: state.teachCardIdx || 0,
+          teachQuizPicked: state.teachQuizPicked ?? null
+        };
+      }
+      state.tab = 'case1'; state.activeCase = a; state.storyCastFocus = 'cast';
+      const saved = a !== 'wall' ? state.caseBookmarks[a] : null;
+      if (saved) {
+        state.activeChapterNum = saved.chapterNum;
+        state.chapterPhase = saved.phase || 'open';
+        state.vnStep = saved.vnStep || 0;
+        state.vnChoice = saved.vnChoice ?? null;
+        state.teachCardIdx = saved.teachCardIdx || 0;
+        state.teachQuizPicked = saved.teachQuizPicked ?? null;
+      } else {
+        state.chapterPhase = 'open';
+        state.vnStep = 0; state.vnChoice = null; state.teachCardIdx = 0; state.teachQuizPicked = null;
+        const chapters = getMods().CHAPTERS_22 || [];
+        const firstCh = chapters.find((c) => c.caseId === a);
+        if (firstCh) state.activeChapterNum = firstCh.num;
+      }
       saveState();
       if (!window.PLAY_MODULES) {
         renderStory();
         ensureLabsLoaded().then(() => {
-          const chs = getMods().CHAPTERS_22 || [];
-          const fc = chs.find((c) => c.caseId === a);
-          if (fc) state.activeChapterNum = fc.num;
+          if (!saved) {
+            const chs = getMods().CHAPTERS_22 || [];
+            const fc = chs.find((c) => c.caseId === a);
+            if (fc) state.activeChapterNum = fc.num;
+          }
           renderStory();
         });
       } else {
@@ -2762,12 +2796,23 @@
       return;
     }
     if (cmd === 'pick-chapter') {
+      if (!state.chapterBookmarks) state.chapterBookmarks = {};
+      state.chapterBookmarks[state.activeChapterNum || 1] = {
+        vnStep: state.vnStep || 0,
+        vnChoice: state.vnChoice ?? null,
+        teachCardIdx: state.teachCardIdx || 0,
+        teachQuizPicked: state.teachQuizPicked ?? null
+      };
       const n = Number(a);
       const chapters = getMods().CHAPTERS_22 || [];
       const ch = chapters.find((c) => c.num === n);
       if (ch) { state.activeChapterNum = ch.num; state.activeCase = ch.caseId; }
+      const savedCh = state.chapterBookmarks[n];
       state.chapterPhase = 'open'; state.storyCastFocus = 'cast';
-      state.vnStep = 0; state.vnChoice = null; state.teachQuizPicked = null;
+      state.vnStep = savedCh ? (savedCh.vnStep || 0) : 0;
+      state.vnChoice = savedCh ? (savedCh.vnChoice ?? null) : null;
+      state.teachCardIdx = savedCh ? (savedCh.teachCardIdx || 0) : 0;
+      state.teachQuizPicked = savedCh ? (savedCh.teachQuizPicked ?? null) : null;
       saveState(); renderStory(); scrollTop(); return;
     }
     if (cmd === 'vn-next') {
@@ -2788,7 +2833,6 @@
     if (cmd === 'ch-teach') {
       state.chapterPhase = 'teach';
       state.teachCardIdx = Number(a) || 0;
-      if (state.teachCardIdx === 0 && a === '0') state.teachQuizPicked = null;
       saveState(); renderStory(); scrollTop();
       if (!bankLoaded) ensureBankLoaded().then(() => { if (state.chapterPhase === 'teach') renderStory(); });
       if (!window.PLAY_MODULES) ensureLabsLoaded().then(() => { if (state.chapterPhase === 'teach') renderStory(); });
@@ -2830,7 +2874,7 @@
       if (ch) currentQ = pickChapterQuestion(ch.topic, null);
       saveState(); renderStory(); scrollTop(); return;
     }
-    if (cmd === 'ch-open') { state.chapterPhase = 'open'; state.vnStep = 0; state.vnChoice = null; saveState(); renderStory(); scrollTop(); return; }
+    if (cmd === 'ch-open') { state.chapterPhase = 'open'; saveState(); renderStory(); scrollTop(); return; }
     if (cmd === 'ch-close') { state.chapterPhase = 'close'; saveState(); renderStory(); scrollTop(); return; }
     if (cmd === 'ch-next-chapter') {
       const chapters = getMods().CHAPTERS_22 || [];
