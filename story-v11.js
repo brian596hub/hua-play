@@ -262,6 +262,10 @@
       swipeIdx: 0,
       swipeScore: 0,
       swipeLast: null,
+      swipeGuessFlag: false,
+      swipeNeedsStudy: {},
+      swipeOrder: null,
+      swipeWeakIdx: 0,
       matchSetIdx: 0,
       matchSelTerm: null,
       matchDone: [],
@@ -720,16 +724,22 @@
   }
 
   function buildFeedbackHTML(q, isRight, isGuess, pInfo) {
+    const inWeak = (state.wrongQueue || []).includes(q.baseId);
     return `
       <div class="feedback ${isRight ? '' : 'warn'}">
         <b>${isRight
           ? (isGuess
-            ? '✓ 答對（標記用猜的 → 明日複習）'
+            ? '✓ 答對（標記用猜的 → 已排入明日複習與弱點急救）'
             : pInfo && pInfo.stage >= 2
               ? '✓ 獨立驗證通過（14 天長效複習）'
               : '✓ 答對！已排入 7 天後換題驗證')
           : '✕ 差一點！已排入錯題回馬槍'}</b>
         <div>${esc(q.why)}</div>
+        ${isRight && !isGuess ? `
+          <div style="margin-top:8px">
+            <button type="button" class="mini-pill ${inWeak ? 'teal-on' : ''}" data-act="mark-guess-post:${esc(q.baseId)}">${inWeak ? '✓ 已標記為「其實是猜的／待加強」' : '📌 其實是猜的，我還不懂（加入弱點急救）'}</button>
+          </div>
+        ` : ''}
       </div>
       <div class="sticky-next">
         <button type="button" class="primary" data-act="next-q">下一題 →</button>
@@ -1685,24 +1695,80 @@
     };
   }
 
+  function getSwipeDeck(g, weakOnly) {
+    const all = (g?.SWIPE_CARDS || []).map((c, i) => ({ ...c, id: c.id || `sw${i + 1}` }));
+    const studyMap = state.swipeNeedsStudy || {};
+    if (weakOnly) return all.filter((c) => studyMap[c.id]);
+    if (Array.isArray(state.swipeOrder) && state.swipeOrder.length === all.length) {
+      const byId = Object.fromEntries(all.map((c) => [c.id, c]));
+      const ordered = state.swipeOrder.map((id) => byId[id]).filter(Boolean);
+      if (ordered.length === all.length) return ordered;
+    }
+    return all;
+  }
+
   function renderMiniView() {
     const g = getGames();
     if (!g) {
       return { picId: 'g11', videoKey: 'lesson', voiceKey: 'hello', speaker: '華 · 30 秒小遊戲', caption: '「正在準備快篩卡與連連看…」', html: '<div class="card"><p>載入小遊戲中…</p></div>' };
     }
+    const allCards = getSwipeDeck(g, false);
+    const weakCards = getSwipeDeck(g, true);
+    const studyMap = state.swipeNeedsStudy || {};
+    const reasonLabel = { guess: '用猜的', unsure: '不確定', wrong: '答錯', manual: '待加強' };
+
     const modeTabs = `
       <div class="filter-row">
-        <button type="button" class="filter-chip ${state.miniMode === 'swipe' ? 'active' : ''}" data-act="mini-mode:swipe">⚡ 30 秒真假快篩卡</button>
-        <button type="button" class="filter-chip ${state.miniMode === 'match' ? 'active' : ''}" data-act="mini-mode:match">🧩 4 組名詞連連看</button>
+        <button type="button" class="filter-chip ${state.miniMode === 'swipe' ? 'active' : ''}" data-act="mini-mode:swipe">⚡ 真假快篩 (${allCards.length}題)</button>
+        <button type="button" class="filter-chip ${state.miniMode === 'review' || state.miniMode === 'swipe-weak' ? 'active' : ''}" data-act="mini-mode:review">📌 待加強 (${weakCards.length})</button>
+        <button type="button" class="filter-chip ${state.miniMode === 'match' ? 'active' : ''}" data-act="mini-mode:match">🧩 名詞連連看</button>
       </div>
     `;
+
+    if (state.miniMode === 'review') {
+      return {
+        picId: 'g11', videoKey: 'lesson', voiceKey: 'hello',
+        speaker: `華 · 快篩待加強清單（${weakCards.length} 張）`,
+        caption: weakCards.length ? '「把用猜的或不熟的卡片集中複習，練熟就移出清單！」' : '「目前待加強清單是空的！刷快篩時點『用猜的』或『不確定』就會自動收錄進來。」',
+        html: `
+          ${modeTabs}
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <h2 style="margin:0">📌 待加強學習清單（${weakCards.length} 張）</h2>
+              ${weakCards.length ? '<button type="button" class="primary" style="min-height:34px;padding:4px 12px;font-size:12.5px" data-act="mini-mode:swipe-weak">⚡ 專刷這幾張 →</button>' : ''}
+            </div>
+            ${weakCards.length ? weakCards.map((c) => {
+              const info = studyMap[c.id] || {};
+              const tag = reasonLabel[info.reason] || '待加強';
+              return `
+                <div class="evidence-box" style="margin:8px 0">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+                    <span class="q-point-tag">${esc(c.group || 'iPAS')} · ${tag} · 答案：${c.ans ? '✓ 正確' : '✕ 陷阱'}</span>
+                    <div style="display:flex;gap:5px">
+                      ${c.group ? `<button type="button" class="mini-pill" data-act="go-sprint:${esc(c.group)}:0">練 ${esc(c.group)} 四選一</button>` : ''}
+                      <button type="button" class="mini-pill teal-on" data-act="swipe-unmark:${esc(c.id)}">✓ 已學會移出</button>
+                    </div>
+                  </div>
+                  <div style="font-weight:700;margin-bottom:4px">${esc(c.q)}</div>
+                  <div style="font-size:13px;color:var(--muted)">${esc(c.why)}</div>
+                </div>
+              `;
+            }).join('') : '<p style="color:var(--muted)">目前還沒有標記的卡片。做快篩卡時只要答錯、點「？用猜的」或「🤷 不確定」，都會自動收錄在這裡讓你集中補強！</p>'}
+          </div>
+          <div class="sticky-next">
+            <button type="button" class="primary" data-act="mini-mode:swipe">回到真假快篩 (${allCards.length} 題) →</button>
+            <button type="button" class="secondary" data-act="go-sprint:WEAK:0">去四選一弱點急救</button>
+          </div>
+        `
+      };
+    }
+
     if (state.miniMode === 'match') {
       const sets = g.MATCH_SETS;
       const setIdx = (state.matchSetIdx || 0) % sets.length;
       const curSet = sets[setIdx];
       const done = state.matchDone || [];
       const allDone = done.length >= curSet.pairs.length;
-      // Deterministic shifted order for right column so it's not 1-to-1 straight across
       const defOrder = [2, 0, 3, 1].filter((i) => i < curSet.pairs.length);
       return {
         picId: 'g11', videoKey: 'lesson', voiceKey: allDone ? 'streak' : 'hello',
@@ -1730,32 +1796,81 @@
       };
     }
 
-    const cards = g.SWIPE_CARDS;
-    const idx = (state.swipeIdx || 0) % cards.length;
+    const isWeakMode = state.miniMode === 'swipe-weak';
+    const cards = isWeakMode ? weakCards : allCards;
+    if (!cards.length) {
+      return {
+        picId: 'g18', videoKey: 'case', voiceKey: 'streak',
+        speaker: '華 · 待加強快篩全數清空！',
+        caption: '「待加強清單已經全部清完囉！太厲害了！」',
+        html: `
+          ${modeTabs}
+          <div class="card">
+            <h2>🎉 待加強快篩已全數學會！</h2>
+            <p>你可以重新洗牌挑戰全部 ${allCards.length} 張快篩卡，或進入 688 題四選一連刷。</p>
+          </div>
+          <div class="sticky-next">
+            <button type="button" class="primary" data-act="swipe-shuffle">🔀 洗牌再刷 ${allCards.length} 張快篩卡</button>
+            <button type="button" class="secondary" data-act="go-sprint:ALL:0">▶ 去刷 688 題四選一</button>
+          </div>
+        `
+      };
+    }
+
+    const rawIdx = isWeakMode ? (state.swipeWeakIdx || 0) : (state.swipeIdx || 0);
+    const idx = rawIdx % cards.length;
     const card = cards[idx];
     const last = state.swipeLast;
+    const isFlagged = !!studyMap[card.id];
+    const isEndOfDeck = idx === cards.length - 1;
+
     return {
       picId: 'g18', videoKey: 'case', voiceKey: last?.ok ? 'right1' : 'hello',
-      speaker: `華 · 真假快篩（連擊 ${state.swipeScore || 0}）`,
-      caption: last ? (last.ok ? '「秒判命中！反應超快！」' : '「差一點踩雷！看一眼原因就記住了。」') : '「30 秒快篩挑戰：這句話對還是錯？直覺秒選！」',
+      speaker: `華 · ${isWeakMode ? '待加強複習' : '真假快篩'}（答對 ${state.swipeScore || 0}）`,
+      caption: last
+        ? (last.unsure ? '「不確定直接看解析最有效率！已幫你收進待加強清單。」' : last.ok ? (last.guessed ? '「猜對了！但我有幫你標記待加強，之後再確認一次更穩。」' : '「秒判命中！反應超快！」') : '「差一點踩雷！已自動收進待加強清單，看一眼原因就記住了。」')
+        : '「30 秒快篩挑戰：這句話對還是錯？不確定也可以直接標記待加強！」',
       html: `
         ${modeTabs}
         <div class="card">
-          <div class="eyebrow">第 ${idx + 1} / ${cards.length} 張快篩卡 · 目前答對 ${state.swipeScore || 0} 題</div>
+          <div class="q-tools-row" style="margin-bottom:6px">
+            <span class="eyebrow" style="margin:0">${isWeakMode ? '📌 待加強專刷 · ' : ''}第 ${idx + 1} / ${cards.length} 張 · ${esc(card.group || 'iPAS')} · 答對 ${state.swipeScore || 0}</span>
+            <div class="q-mini-btns">
+              ${!last ? `<button type="button" class="mini-pill ${state.swipeGuessFlag ? 'teal-on' : ''}" data-act="swipe-toggle-guess">？用猜的</button>` : ''}
+              <button type="button" class="mini-pill" data-act="swipe-shuffle" title="重新隨機洗牌">🔀 洗牌</button>
+            </div>
+          </div>
           <div class="question-stem">${esc(card.q)}</div>
           ${!last ? `
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
               <button type="button" class="primary" data-act="swipe-ans:true">✓ 正確（說得對）</button>
               <button type="button" class="secondary" style="border-color:var(--warn);color:var(--warn)" data-act="swipe-ans:false">✕ 陷阱（說謊！）</button>
             </div>
+            <button type="button" class="secondary" style="width:100%;margin-top:7px;min-height:36px;padding:6px 10px;font-size:13px" data-act="swipe-ans:unsure">🤷 我其實不知道，直接看解析（加入待加強）</button>
           ` : `
-            <div class="feedback ${last.ok ? '' : 'warn'}">
-              <b>${last.ok ? '✓ 秒判正確！' : '✕ 差一點踩雷！'}</b>
-              ${esc(card.why)}
+            <div class="feedback ${last.ok && !last.unsure ? '' : 'warn'}">
+              <b>${last.unsure ? '📌 已收進「待加強」清單！解答：' + (card.ans ? '正確' : '陷阱') : last.ok ? (last.guessed ? '✓ 猜對了！（已收進「待加強」清單）' : '✓ 秒判正確！') : '✕ 差一點踩雷！（已自動收進「待加強」清單）'}</b>
+              <div>${esc(card.why)}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="mini-pill ${isFlagged ? 'teal-on' : ''}" data-act="${isFlagged ? 'swipe-unmark:' + esc(card.id) : 'swipe-mark:' + esc(card.id)}">${isFlagged ? '✓ 已在待加強清單（點此移出）' : '📌 其實是猜的，加入待加強'}</button>
+                ${card.group ? `<button type="button" class="mini-pill" data-act="go-sprint:${esc(card.group)}:0">去練 ${esc(card.group)} 四選一 →</button>` : ''}
+              </div>
             </div>
+            ${isEndOfDeck ? `
+              <div class="evidence-box" style="margin-top:10px">
+                <b>🎉 本輪 ${cards.length} 張快篩卡已刷完！</b>
+                目前共有 <b>${weakCards.length}</b> 張收錄在「待加強清單」。你可以立刻複習弱點、重新洗牌再刷，或切到 688 題四選一連刷！
+              </div>
+            ` : ''}
           `}
         </div>
-        ${last ? `<div class="sticky-next"><button type="button" class="primary" data-act="swipe-next">下一張快篩卡 →</button><button type="button" class="secondary" data-act="go-home">回首頁</button></div>` : ''}
+        ${last ? `
+          <div class="sticky-next">
+            ${isEndOfDeck
+              ? `<button type="button" class="primary" data-act="swipe-shuffle">🔀 洗牌再刷 ${allCards.length} 張</button>${weakCards.length ? `<button type="button" class="secondary" data-act="mini-mode:review">📌 複習待加強 (${weakCards.length})</button>` : ''}<button type="button" class="secondary" data-act="go-sprint:ALL:0">▶ 刷 688 題四選一</button>`
+              : `<button type="button" class="primary" data-act="swipe-next">下一張快篩卡 →</button><button type="button" class="secondary" data-act="go-home">回首頁</button>`}
+          </div>
+        ` : ''}
       `
     };
   }
@@ -2417,6 +2532,19 @@
       else renderStory();
       return;
     }
+    if (cmd === 'mark-guess-post' && a) {
+      const baseId = a;
+      if (!state.wrongQueue) state.wrongQueue = [];
+      if (!state.wrongQueue.includes(baseId)) state.wrongQueue.push(baseId);
+      const prev = state.pointProgress[baseId] || { stage: 0, right: 0, wrong: 0 };
+      state.pointProgress[baseId] = { ...prev, stage: Math.min(prev.stage || 1, 1), nextDue: Date.now() + DAY_MS, lastGuess: true };
+      if (currentQ && currentQ.item && currentQ.item.baseId === baseId) currentQ.confidence = 'guess';
+      saveState();
+      const slot = $('sprint-result-slot');
+      if (slot && currentQ) slot.innerHTML = buildFeedbackHTML(currentQ.item, currentQ.correct, true, state.pointProgress[baseId]);
+      else renderStory();
+      return;
+    }
     if (cmd === 'toggle-fav') {
       state.bookmarks[a] = !state.bookmarks[a];
       saveState();
@@ -2576,17 +2704,74 @@
     if (cmd === 'cbt-exit') {
       stopCbtTimer(); cbtSession = null; state.tab = 'cbt'; renderStory(); scrollTop(); return;
     }
-    if (cmd === 'mini-mode') { state.miniMode = a; state.swipeLast = null; saveState(); renderStory(); return; }
-    if (cmd === 'swipe-ans') {
-      const cards = getGames()?.SWIPE_CARDS || [];
-      const card = cards[(state.swipeIdx || 0) % cards.length];
-      if (!card) return;
-      const ok = (a === 'true') === card.ans;
-      if (ok) { state.swipeScore = (state.swipeScore || 0) + 1; sfx('ok'); } else { sfx('wrong'); }
-      state.swipeLast = { ok };
+    if (cmd === 'mini-mode') {
+      state.miniMode = a;
+      state.swipeLast = null;
+      state.swipeGuessFlag = false;
+      if (a === 'swipe-weak') state.swipeWeakIdx = 0;
       saveState(); renderStory(); return;
     }
-    if (cmd === 'swipe-next') { state.swipeIdx = (state.swipeIdx || 0) + 1; state.swipeLast = null; saveState(); renderStory(); return; }
+    if (cmd === 'swipe-toggle-guess') {
+      state.swipeGuessFlag = !state.swipeGuessFlag;
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'swipe-mark' && a) {
+      if (!state.swipeNeedsStudy) state.swipeNeedsStudy = {};
+      state.swipeNeedsStudy[a] = { at: Date.now(), reason: 'manual' };
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'swipe-unmark' && a) {
+      if (state.swipeNeedsStudy) delete state.swipeNeedsStudy[a];
+      if (state.miniMode === 'swipe-weak') state.swipeLast = null;
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'swipe-shuffle') {
+      const g = getGames();
+      const ids = (g?.SWIPE_CARDS || []).map((c, i) => c.id || `sw${i + 1}`);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      state.swipeOrder = ids;
+      state.miniMode = 'swipe';
+      state.swipeIdx = 0;
+      state.swipeLast = null;
+      state.swipeGuessFlag = false;
+      saveState(); renderStory(); scrollTop(); return;
+    }
+    if (cmd === 'swipe-ans') {
+      const g = getGames();
+      const isWeakMode = state.miniMode === 'swipe-weak';
+      const cards = getSwipeDeck(g, isWeakMode);
+      const rawIdx = isWeakMode ? (state.swipeWeakIdx || 0) : (state.swipeIdx || 0);
+      const card = cards[rawIdx % cards.length];
+      if (!card) return;
+      if (!state.swipeNeedsStudy) state.swipeNeedsStudy = {};
+      const guessed = !!state.swipeGuessFlag;
+      if (a === 'unsure') {
+        state.swipeNeedsStudy[card.id] = { at: Date.now(), reason: 'unsure' };
+        state.swipeLast = { ok: false, unsure: true, guessed: true };
+        sfx('stamp');
+      } else {
+        const ok = (a === 'true') === card.ans;
+        if (ok) { state.swipeScore = (state.swipeScore || 0) + 1; sfx('ok'); } else { sfx('wrong'); }
+        if (!ok) {
+          state.swipeNeedsStudy[card.id] = { at: Date.now(), reason: 'wrong' };
+        } else if (guessed) {
+          state.swipeNeedsStudy[card.id] = { at: Date.now(), reason: 'guess' };
+        }
+        state.swipeLast = { ok, unsure: false, guessed };
+      }
+      state.swipeGuessFlag = false;
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'swipe-next') {
+      if (state.miniMode === 'swipe-weak') state.swipeWeakIdx = (state.swipeWeakIdx || 0) + 1;
+      else state.swipeIdx = (state.swipeIdx || 0) + 1;
+      state.swipeLast = null;
+      state.swipeGuessFlag = false;
+      saveState(); renderStory(); return;
+    }
     if (cmd === 'match-term') { state.matchSelTerm = Number(a); saveState(); renderStory(); return; }
     if (cmd === 'match-def') {
       if (state.matchSelTerm === null || state.matchSelTerm === undefined) return;
