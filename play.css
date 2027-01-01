@@ -296,23 +296,159 @@ h1.scene-title {
 .weekly-strip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 6px;
+  gap: 5px;
+  margin-top: 8px;
 }
-.day-col { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); }
+.day-col { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); }
+.day-cnt { font-size: 11px; line-height: 1; color: var(--muted); font-weight: 700; }
+.day-col.has-val .day-cnt { color: var(--teal); }
+.day-col.today.has-val .day-cnt { color: var(--gold); }
 .day-bar-wrap {
   width: 100%;
-  height: 28px;
+  height: 36px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 7px;
   display: flex;
   align-items: flex-end;
   overflow: hidden;
   padding: 2px;
 }
-.day-bar { width: 100%; background: var(--teal); border-radius: 3px; min-height: 3px; }
+.day-bar { width: 100%; background: var(--teal); border-radius: 4px; min-height: 3px; transition: height 0.25s ease; }
+.day-col.empty .day-bar { background: var(--border); opacity: 0.45; }
 .day-col.today .day-bar { background: var(--gold); }
+.day-col.today.empty .day-bar { background: var(--gold); opacity: 0.35; }
+.day-col.has-val > span { color: var(--ink); font-weight: 700; }
+
+/* Visual Overview Map (Radar + City District Cards) */
+.map-hero {
+  display: grid;
+  grid-template-columns: 146px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.map-radar-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.map-radar { width: 142px; height: 142px; display: block; overflow: visible; }
+.map-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 750;
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid rgba(234, 194, 138, 0.35);
+}
+.map-hero-pct { font-size: 24px; font-weight: 850; color: var(--ink); line-height: 1.15; margin: 4px 0 2px; }
+.map-hero-sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.map-bar-track {
+  height: 7px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-top: 7px;
+}
+.map-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--teal), var(--gold));
+  transition: width 0.3s ease;
+}
+.map-district-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 9px;
+}
+.map-district-card {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+  padding: 10px 11px;
+  transition: border-color 0.15s ease;
+}
+.map-district-card.active-prog { border-color: rgba(147, 217, 197, 0.55); }
+.map-district-card.mastered { border-color: var(--gold); }
+.map-d-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.map-d-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.map-d-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.map-d-name { font-size: 13.5px; font-weight: 800; color: var(--ink); line-height: 1.2; }
+.map-d-code { font-size: 11px; color: var(--muted); }
+.map-d-status {
+  font-size: 11px;
+  font-weight: 750;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.map-district-card.active-prog .map-d-status { background: var(--teal-soft); color: var(--teal); }
+.map-district-card.mastered .map-d-status { background: var(--gold-soft); color: var(--gold); }
+.map-d-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.map-d-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.map-d-actions button {
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+.map-sub-details { margin-top: 7px; }
+.map-sub-details summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--teal);
+  font-weight: 700;
+  list-style: none;
+}
+.map-sub-details summary::-webkit-details-marker { display: none; }
+@media (max-width: 460px) {
+  .map-hero { grid-template-columns: 120px minmax(0, 1fr); gap: 8px; padding: 10px; }
+  .map-radar { width: 116px; height: 116px; }
+}
 
 .district-grid {
   display: grid;
@@ -943,7 +1079,14 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .skill-card b { color: var(--gold); font-size: 13.5px; }
 .skill-card small { display: block; color: var(--muted); font-size: 11.5px; }
 .choice-btn.eliminated { opacity: 0.25; text-decoration: line-through; pointer-events: none; }
-.hl-kw { background: var(--gold-soft); color: var(--gold); padding: 0 3px; border-radius: 4px; }
+.hl-kw {
+  background: rgba(234, 179, 8, 0.28);
+  color: inherit;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 5px;
+  border-bottom: 2px solid var(--gold);
+}
 .badge-dot {
   display: inline-block;
   margin-left: 4px;

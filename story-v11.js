@@ -502,26 +502,30 @@
     const today = new Date();
     const labels = ['日', '一', '二', '三', '四', '五', '六'];
     let activeDays = 0;
+    let weekTotal = 0;
     let maxVal = 5;
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today.getTime() - i * DAY_MS);
       const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const cnt = state.dailyLog[k] || 0;
       if (cnt > 0) activeDays += 1;
+      weekTotal += cnt;
       if (cnt > maxVal) maxVal = cnt;
       days.push({ label: i === 0 ? '今' : labels[d.getDay()], cnt, isToday: i === 0 });
     }
     const todayCount = state.dailyLog[todayKey()] || 0;
     return `
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap">
           <h2 style="margin:0">本週溫柔學習足跡</h2>
-          <small style="color:var(--muted);font-size:11.5px">今 ${todayCount} 題 · 7日打卡 ${activeDays} 天 · 驗證 ${getVerifiedCount()}</small>
+          <small style="color:var(--muted);font-size:11.5px">本週 ${weekTotal} 題 · 今 ${todayCount} 題 · 打卡 ${activeDays}/7 天</small>
         </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">每天只要解 1 題即點亮打卡，幫你穩住備考節奏（中斷不扣分）</div>
         <div class="weekly-strip" aria-label="近七日答題紀錄">
           ${days.map((d) => {
-            const h = d.cnt ? Math.max(16, Math.round((d.cnt / maxVal) * 100)) : 8;
-            return `<div class="day-col ${d.isToday ? 'today' : ''}"><div class="day-bar-wrap" title="${d.cnt} 題"><div class="day-bar" style="height:${h}%"></div></div><span>${d.label}</span></div>`;
+            const h = d.cnt ? Math.max(24, Math.round((d.cnt / maxVal) * 100)) : 6;
+            const cls = `${d.isToday ? 'today' : ''} ${d.cnt > 0 ? 'has-val' : 'empty'}`;
+            return `<div class="day-col ${cls}"><b class="day-cnt">${d.cnt > 0 ? d.cnt : '·'}</b><div class="day-bar-wrap" title="${d.cnt} 題"><div class="day-bar" style="height:${h}%"></div></div><span>${d.label}</span></div>`;
           }).join('')}
         </div>
       </div>
@@ -560,8 +564,8 @@
 
         <div class="hero-actions">
           <button type="button" class="hero-btn primary" data-act="go-case1">
-            <b>◈ ${state.stealth ? '開始 22 章全考點實戰模式' : `故事模式：第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章（靠故事學完 202 考點）`}</b>
-            <small>6 大案件 × 22 個調查章節，邊破案邊把 202 個考點全部攻克</small>
+            <b>◈ ${state.stealth ? `${mastered > 0 ? `繼續第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章實戰（已保留 ${mastered}/${BANK.totalPoints} 考點）` : '開始 22 章全考點實戰模式'}` : `故事模式：第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章（已攻克 ${mastered}/${BANK.totalPoints} 考點）`}</b>
+            <small>6 大案件 × 22 個調查章節，邊破案邊把 202 個考點全部攻克（連刷與案例進度互通）</small>
           </button>
           <button type="button" class="hero-btn" data-act="go-sprint:ALL:0">
             <b>▶ ${state.stealth ? '開始無縫連刷練習' : '開始和華無縫連刷（自由刷題／間隔複習）'}</b>
@@ -756,7 +760,7 @@
             </div>
           </div>
           <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
-          <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw)}</div>
+          <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw, q)}</div>
           <div class="choice-list" id="sprint-choices">
             ${currentQ.order.map((origIdx, dispIdx) => {
               const labelLetter = letters[dispIdx];
@@ -815,8 +819,11 @@
       <div class="filter-row" aria-label="切換六大案件">
         ${casesMeta.map((cm) => {
           const chs = chapters.filter((x) => x.caseId === cm.id);
-          const allDone = chs.length > 0 && chs.every((x) => { const p = chapterTopicProgress(x.topic); return p.total > 0 && p.done >= p.total; });
-          return `<button type="button" class="filter-chip ${activeCaseId === cm.id ? 'active' : ''}" data-act="pick-case:${cm.id}">${allDone ? '✓ ' : ''}第${cm.num}案</button>`;
+          let cDone = 0, cTotal = 0;
+          chs.forEach((x) => { const p = chapterTopicProgress(x.topic); cDone += p.done; cTotal += p.total; });
+          const allDone = cTotal > 0 && cDone >= cTotal;
+          const badge = allDone ? '✓ ' : cDone > 0 ? `(${cDone}) ` : '';
+          return `<button type="button" class="filter-chip ${activeCaseId === cm.id ? 'active' : ''}" data-act="pick-case:${cm.id}">${badge}第${cm.num}案</button>`;
         }).join('')}
         <button type="button" class="filter-chip ${isWall ? 'active' : ''}" data-act="pick-case:wall">🗂 回顧牆</button>
       </div>
@@ -1018,7 +1025,7 @@
               </div>
             </div>
             <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
-            <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw)}</div>
+            <div class="question-stem">${renderStemHTML(q.ask, currentQ.highlightKw, q)}</div>
             <div class="choice-list" id="sprint-choices">
               ${currentQ.order.map((origIdx, dispIdx) => {
                 const labelLetter = letters[dispIdx];
@@ -1127,6 +1134,51 @@
     };
   }
 
+  const DISTRICT_ICONS = {
+    L211: '🧠', L212: '🏛️', L213: '⚙️',
+    L221: '📊', L222: '🗄️', L223: '🔎', L224: '🚀'
+  };
+
+  function buildRadarSVG(distData) {
+    const cx = 72, cy = 72, maxR = 48;
+    const n = distData.length || 7;
+    const pt = (i, r) => {
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+    };
+    const rings = [0.33, 0.66, 1].map((frac) => {
+      const pts = distData.map((_, i) => pt(i, maxR * frac).map((v) => v.toFixed(1)).join(',')).join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="var(--border)" stroke-width="1" opacity="0.65"/>`;
+    }).join('');
+    const axes = distData.map((_, i) => {
+      const [x, y] = pt(i, maxR);
+      return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1" opacity="0.55"/>`;
+    }).join('');
+    const polyPts = distData.map((d, i) => {
+      const ratio = d.total ? d.done / d.total : 0;
+      const r = ratio > 0 ? Math.max(10, ratio * maxR) : 4;
+      return pt(i, r).map((v) => v.toFixed(1)).join(',');
+    }).join(' ');
+    const dots = distData.map((d, i) => {
+      const ratio = d.total ? d.done / d.total : 0;
+      const r = ratio > 0 ? Math.max(10, ratio * maxR) : 4;
+      const [x, y] = pt(i, r);
+      const [lx, ly] = pt(i, maxR + 14);
+      return `
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${ratio > 0 ? 3.5 : 2}" fill="${ratio >= 1 ? 'var(--gold)' : ratio > 0 ? 'var(--teal)' : 'var(--muted)'}"/>
+        <text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${ratio > 0 ? 'var(--ink)' : 'var(--muted)'}">${esc(d.code)}</text>
+      `;
+    }).join('');
+    return `
+      <svg class="map-radar" viewBox="0 0 144 144" role="img" aria-label="七大知識區域雷達圖">
+        ${rings}
+        ${axes}
+        <polygon points="${polyPts}" fill="var(--teal)" fill-opacity="0.26" stroke="var(--teal)" stroke-width="2" stroke-linejoin="round"/>
+        ${dots}
+      </svg>
+    `;
+  }
+
   function renderMapBody(query) {
     const q = (query || '').trim().toLowerCase();
     let searchHtml = '';
@@ -1154,29 +1206,68 @@
       `;
     }
 
-    const districtsHtml = BANK.districts.map((d) => {
+    const mastered = totalMastered();
+    const totalPts = BANK.totalPoints || 202;
+    const pct = Math.round((mastered / totalPts) * 100);
+    const rank = pct >= 85 ? '🏆 首席數據偵探' : pct >= 50 ? '🔎 資深鑑識官' : pct >= 15 ? '🧭 現場調查員' : '🌱 實習偵探';
+
+    const distData = BANK.districts.map((d) => {
       const st = districtStats(d.code);
+      return { ...d, done: st.done, total: st.total, pct: st.total ? Math.round((st.done / st.total) * 100) : 0 };
+    });
+    const litCount = distData.filter((d) => d.done > 0).length;
+
+    const districtsHtml = distData.map((d) => {
       const subTopics = BANK.topics.filter((t) => t.group === d.code);
+      const isMastered = d.total > 0 && d.done >= d.total;
+      const isActive = d.done > 0 && !isMastered;
+      const statusText = isMastered ? '🏆 已制霸' : isActive ? `🔥 ${d.pct}%` : '🔒 待探索';
       return `
-        <details class="topic-details">
-          <summary><span>${esc(d.code)} · ${esc(d.name)}</span><span class="pill" style="margin:0">${st.done}/${st.total}</span></summary>
-          <p style="font-size:12px;color:var(--muted);margin:5px 0">${esc(d.desc)}</p>
-          <button type="button" class="secondary" style="width:100%;min-height:32px;padding:3px 8px;font-size:12px" data-act="drawer-sprint:${d.code}">開刷整區 ${esc(d.code)} →</button>
-          ${subTopics.map((t) => {
-            const ts = topicStats(t);
-            return `<div class="subtopic-row"><div><b>${esc(t.id)}</b> · ${esc(t.name)} <small style="color:var(--teal)">(${ts.done}/${ts.total})</small></div><button type="button" data-act="drawer-sprint:${t.id}">專攻</button></div>`;
-          }).join('')}
-        </details>
+        <div class="map-district-card ${isMastered ? 'mastered' : isActive ? 'active-prog' : ''}">
+          <div class="map-d-head">
+            <div class="map-d-title">
+              <span class="map-d-icon" aria-hidden="true">${DISTRICT_ICONS[d.code] || '📍'}</span>
+              <div>
+                <div class="map-d-name">${esc(d.name)}</div>
+                <div class="map-d-code">${esc(d.code)} · ${subTopics.length} 主題</div>
+              </div>
+            </div>
+            <span class="map-d-status">${statusText}</span>
+          </div>
+          <div class="map-d-meta">
+            <span>已攻克 <b>${d.done}</b> / ${d.total} 考點</span>
+            <span>${d.pct}%</span>
+          </div>
+          <div class="map-bar-track"><div class="map-bar-fill" style="width:${d.pct}%"></div></div>
+          <div class="map-d-actions">
+            <button type="button" class="primary" style="flex:1" data-act="drawer-sprint:${d.code}">開刷 ${esc(d.code)} →</button>
+          </div>
+          <details class="map-sub-details">
+            <summary>▾ 展開 ${subTopics.length} 個子主題</summary>
+            <div style="margin-top:5px">
+              ${subTopics.map((t) => {
+                const ts = topicStats(t);
+                return `<div class="subtopic-row"><div><b>${esc(t.id)}</b> · ${esc(t.name)} <small style="color:var(--teal)">(${ts.done}/${ts.total})</small></div><button type="button" data-act="drawer-sprint:${t.id}">專攻</button></div>`;
+              }).join('')}
+            </div>
+          </details>
+        </div>
       `;
     }).join('');
 
     return `
       <input type="search" id="map-search" class="search-input" value="${esc(query || '')}" placeholder="搜尋考點關鍵字（例如：混淆矩陣、JOIN、RAG、p值）...">
       ${searchHtml}
-      <div class="card">
-        <p style="margin-top:0">共 <b>7 大區域 · 22 主題 · ${BANK.totalPoints} 考點 · ${BANK.totalItems} 道練習題</b>。</p>
-        ${districtsHtml}
+      <div class="map-hero">
+        <div class="map-radar-wrap">${buildRadarSVG(distData)}</div>
+        <div>
+          <span class="map-rank-badge">${rank}</span>
+          <div class="map-hero-pct">${mastered} <small style="font-size:13px;font-weight:600;color:var(--muted)">/ ${totalPts} 考點 (${pct}%)</small></div>
+          <div class="map-hero-sub">已點亮 <b>${litCount} / 7</b> 大知識區域 · 點任一區域立即開刷或展開 22 個子主題</div>
+          <div class="map-bar-track"><div class="map-bar-fill" style="width:${Math.max(pct, mastered > 0 ? 3 : 0)}%"></div></div>
+        </div>
       </div>
+      <div class="map-district-grid">${districtsHtml}</div>
     `;
   }
 
@@ -1377,10 +1468,35 @@
     return chats.filter((c) => state.totalSolved >= c.unlockAt && state.chatReplies[c.id] === undefined).length;
   }
 
-  function renderStemHTML(text, highlight) {
+  const KW_REGEX = /(資料洩漏|模型漂移|資料漂移|概念漂移|混淆矩陣|交叉驗證|信賴區間|時間序列|資料倉儲|移動平均|特徵工程|資料不平衡|非監督|監督式|半監督|強化學習|深度學習|神經網路|決策樹|隨機森林|梯度下降|學習率|正規化|標準化|過擬合|欠擬合|準確率|精確率|召回率|特異度|偽陽性|偽陰性|假陽性|假陰性|假名化|去識別|匿名化|可解釋|負責任|人工覆核|影子測試|資料治理|隱私保護|資料湖|關聯規則|主成分|降維|共線性|異質性|季節性|平穩性|時間點|標籤|特徵|未來\d*[天週月年]?|流失|預測|分類|迴歸|分群|離群|缺漏|補值|抽樣|檢定|顯著|相關|因果|偏差|變異|權重|門檻|閾值|向量|嵌入|幻覺|提示|微調|偏見|公平|合規|稽核|監控|回滾|風險|洩漏|假名|匿名|配對|獨立|索引|最可能|最適合|優先|不應|應取|應該|錯誤|不是|何者|主要|第一步|必須|不能|避免|防止|GROUP BY|ORDER BY|WINDOW|LEFT JOIN|INNER JOIN|OUTER JOIN|LEFT|INNER|HAVING|WHERE|JOIN|SQL|ETL|ELT|RAG|LLM|RMSE|MAE|MSE|MAPE|Recall|Precision|F1|ROC|AUC|PR|PCA|SVD|SHAP|LIME|KPI|ROI|A\/B|p\s*[=<＞>])/gi;
+
+  function extractStemKeywords(text, item) {
+    const raw = String(text || '');
+    const found = new Set();
+    const matches = raw.match(KW_REGEX) || [];
+    matches.forEach((m) => found.add(m));
+    if (item && item.name) {
+      String(item.name).split(/[、與及／/（）()\s·\-]+/).forEach((tok) => {
+        if (tok.length >= 2 && raw.includes(tok)) found.add(tok);
+      });
+    }
+    if (!found.size) {
+      const m1 = raw.match(/([\u4e00-\u9fffA-Za-z0-9]{2,5})(?=[？?])/);
+      const m2 = raw.match(/^[\u4e00-\u9fffA-Za-z0-9]{2,5}/);
+      if (m1) found.add(m1[1]);
+      if (m2 && m2[0] !== m1?.[1]) found.add(m2[0]);
+    }
+    return [...found].sort((a, b) => b.length - a.length).slice(0, 6);
+  }
+
+  function renderStemHTML(text, highlight, item) {
     const safe = esc(text);
     if (!highlight) return safe;
-    return safe.replace(/(最可能|最適合|優先|不應|錯誤|不是|何者|主要|第一步|必|不能|風險|洩漏|假名|匿名|配對|獨立|LEFT|INNER|HAVING|WHERE|RAG|RMSE|MAE|Recall|Precision|F1|p\s*[=<])/gi, '<mark class="hl-kw">$1</mark>');
+    const kws = extractStemKeywords(text, item);
+    if (!kws.length) return safe;
+    const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(${kws.map((k) => escRe(esc(k))).join('|')})`, 'gi');
+    return safe.replace(re, '<mark class="hl-kw">$1</mark>');
   }
 
   function openSkillsDrawer() {
@@ -2027,7 +2143,10 @@
         currentQ.skillNote = '周明哲：「我幫你把 2 個明顯不合理的干擾選項劃掉了，剩下兩個很好判！」';
       } else if (a === 'chen') {
         currentQ.highlightKw = true;
-        currentQ.skillNote = '陳啟文：「注意我幫你畫起來的關鍵字，答案線索就藏在裡面。」';
+        const kws = extractStemKeywords(q.ask, q);
+        currentQ.skillNote = kws.length
+          ? `陳啟文：「我已畫出關鍵字【${kws.slice(0, 4).join('】【')}】，答案線索就藏在這些條件裡！」`
+          : '陳啟文：「注意我幫你畫起來的關鍵字，答案線索就藏在裡面。」';
       } else if (a === 'lin') {
         currentQ.skillNote = '林書宇：「白話重點：' + (q.lesson || q.name) + '」';
       } else if (a === 'shen') {
