@@ -1527,41 +1527,64 @@
     }).join('');
 
     const rings = getExam()?.CAUSAL_RINGS || [];
+    const curChObj = (getMods().CHAPTERS_22 || []).find((c) => c.num === (state.activeChapterNum || 1));
+    const curRingId = curChObj ? getExam()?.ringForTopic?.(curChObj.topic)?.id : null;
+    const ringStats = rings.map((r) => {
+      const rTopics = BANK.topics.filter((t) => r.topics.includes(t.id));
+      const ptIds = rTopics.flatMap((t) => t.pointIds);
+      const total = ptIds.length || 1;
+      let verified = 0; let learned = 0;
+      for (const id of ptIds) {
+        if (state.pointProgress[id]?.stage >= 2) verified += 1;
+        else if (state.masteredPoints[id]) learned += 1;
+      }
+      const unseen = Math.max(0, ptIds.length - verified - learned);
+      return {
+        r, total, count: ptIds.length, verified, learned, unseen,
+        vPct: Math.round((verified / total) * 100),
+        lPct: Math.round((learned / total) * 100)
+      };
+    });
+    const firstUnfinished = ringStats.find((s) => s.unseen > 0) || ringStats[0];
+
     const causalHtml = rings.length ? `
       <div class="card" style="margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-          <h2 style="margin:0">🔗 5 環因果全景地圖</h2>
-          <span class="pill" style="margin:0">只考這 5 環・22 主題・202 考點（不考 L23）</span>
+          <h2 style="margin:0">🗺️ 5 階段循序漸進路線圖</h2>
+          <span class="pill" style="margin:0">22 主題 · 202 考點（不考 L23）</span>
         </div>
-        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:8px">綠＝7 天獨立驗證通過 · 黃＝初過待 7 天驗證 · 灰＝尚未學習</div>
-        ${rings.map((r) => {
-          const rTopics = BANK.topics.filter((t) => r.topics.includes(t.id));
-          const ptIds = rTopics.flatMap((t) => t.pointIds);
-          const total = ptIds.length || 1;
-          let verified = 0; let learned = 0;
-          for (const id of ptIds) {
-            if (state.pointProgress[id]?.stage >= 2) verified += 1;
-            else if (state.masteredPoints[id]) learned += 1;
-          }
-          const unseen = Math.max(0, ptIds.length - verified - learned);
-          const vPct = Math.round((verified / total) * 100);
-          const lPct = Math.round((learned / total) * 100);
+        <div class="roadmap-intro">
+          <b>一句話看懂全局：</b>iPAS 中級其實就考一件事——<b>如何從零把一個 AI 系統安全做上線。</b><br>
+          <span style="color:var(--muted)">📖 故事模式採「倒敘破案」（先從第 1 案 99% 假報告切入）；想照基礎→進階穩紮穩打，就照下方 5 階段由上往下刷！</span>
+        </div>
+        ${firstUnfinished ? `
+          <button type="button" class="primary" style="width:100%;margin:8px 0 10px" data-act="drawer-sprint:${firstUnfinished.r.id}">▶ 照循序漸進順序開刷（從階段 ${firstUnfinished.r.num} 開始）→</button>
+        ` : ''}
+        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:8px">🟢 已獨立驗證 · 🟡 初過待驗證 · ⚪ 尚未學習</div>
+        ${ringStats.map((st, idx) => {
+          const { r, count, verified, learned, unseen, vPct, lPct } = st;
+          const isCurrentHere = r.id === curRingId || (learned + verified > 0 && idx === ringStats.findIndex((x) => x.learned + x.verified > 0));
           return `
-            <div class="causal-ring">
+            <div class="causal-ring ${isCurrentHere ? 'is-here' : ''}">
               <div class="causal-ring-head">
-                <b>${esc(r.station)}</b>
-                <button type="button" class="mini-pill" data-act="drawer-sprint:${r.id}">開刷本環 →</button>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span class="stage-level-tag">${esc(r.level || `階段 ${r.num}`)}</span>
+                  <b>${esc(r.station)}</b>
+                  ${isCurrentHere ? '<span class="stage-here-tag">📍 目前進度在此</span>' : ''}
+                </div>
+                <button type="button" class="mini-pill" data-act="drawer-sprint:${r.id}">開刷本階 →</button>
               </div>
-              <div class="causal-ring-why">${esc(r.because)}</div>
+              <div class="causal-ring-why">${esc(r.why || '')}</div>
+              ${r.scope ? `<div class="stage-scope">涵蓋：${esc(r.scope)}</div>` : ''}
               <div class="tri-bar"><span class="tri-g" style="width:${vPct}%"></span><span class="tri-y" style="width:${lPct}%"></span></div>
               <div class="causal-ring-meta">
-                <span>🟢 獨立驗證 ${verified}</span>
-                <span>🟡 初過待驗 ${learned}</span>
-                <span>⚪ 未學 ${unseen}</span>
-                <span>共 ${ptIds.length} 考點</span>
+                <span>🟢 ${verified}</span>
+                <span>🟡 ${learned}</span>
+                <span>⚪ ${unseen} / 共 ${count} 考點</span>
+                ${r.cases ? `<span class="stage-case-tag">📖 對應故事：${esc(r.cases)}</span>` : ''}
               </div>
-              ${r.nextArrow ? `<div class="causal-arrow">${esc(r.nextArrow)}</div>` : ''}
             </div>
+            ${r.nextArrow ? `<div class="roadmap-connector"><span>↓</span> ${esc(r.nextArrow)}</div>` : ''}
           `;
         }).join('')}
       </div>
