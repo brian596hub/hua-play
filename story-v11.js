@@ -291,29 +291,97 @@
       vnChoice: null,
       caseBookmarks: {},
       chapterBookmarks: {},
+      examDate: '2027-04-17',
+      studyTimeLog: {},
+      ch1ClueFound: false,
+      ch1Threshold: 50,
       cbtHistory: []
     };
   }
+
+  const CBT_STORAGE_KEY = 'hua_detective_cbt_v1';
+  let storageSaveError = null;
+  let lastActivityAt = Date.now();
 
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return freshState();
       const loaded = Object.assign(freshState(), JSON.parse(raw));
-      // Always start cleanly on Home screen when reopening the app (never stuck on loading!)
+      if (!loaded.dailyLog || typeof loaded.dailyLog !== 'object') loaded.dailyLog = {};
+      const byDay = {};
+      Object.values(loaded.answeredItems || {}).forEach((entry) => {
+        if (entry && entry.at) {
+          const d = new Date(entry.at);
+          const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          byDay[k] = (byDay[k] || 0) + 1;
+        }
+      });
+      Object.entries(byDay).forEach(([k, cnt]) => {
+        if ((loaded.dailyLog[k] || 0) < cnt) loaded.dailyLog[k] = cnt;
+      });
       loaded.tab = 'home';
       loaded.pendingMilestone = null;
       return loaded;
-    } catch {
+    } catch (err) {
+      storageSaveError = '讀取本機存檔時發生異常，已暫以空白狀態載入；若你有備份檔可至「華・設定」匯入還原。';
       return freshState();
     }
   }
 
   function saveState() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      storageSaveError = null;
+      return true;
+    } catch (err) {
+      storageSaveError = '本機儲存空間已滿或瀏覽器阻擋寫入（無痕模式），進度可能無法保存！請立即下載 .json 備份檔。';
+      return false;
+    }
+  }
+
+  function saveCbtSession() {
+    try {
+      if (!cbtSession || cbtSession.submitted) {
+        localStorage.removeItem(CBT_STORAGE_KEY);
+        return;
+      }
+      const elapsed = Math.floor((Date.now() - cbtSession.startedAt) / 1000);
+      const remainSec = Math.max(0, (cbtSession.durationSec || 5400) - elapsed);
+      localStorage.setItem(CBT_STORAGE_KEY, JSON.stringify({ ...cbtSession, remainSec, savedAt: Date.now() }));
+    } catch {}
+  }
+
+  function loadCbtSession() {
+    try {
+      const raw = localStorage.getItem(CBT_STORAGE_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || obj.submitted || !Array.isArray(obj.items) || !obj.items.length) return null;
+      const remain = typeof obj.remainSec === 'number' ? obj.remainSec : 5400;
+      return { ...obj, durationSec: remain, startedAt: Date.now() };
+    } catch { return null; }
+  }
+
+  function clearCbtSession() {
+    try { localStorage.removeItem(CBT_STORAGE_KEY); } catch {}
+  }
+
+  function daysUntilExam() {
+    const targetStr = state.examDate || '2027-04-17';
+    const target = new Date(targetStr + 'T09:00:00');
+    const diff = Math.ceil((target.getTime() - Date.now()) / DAY_MS);
+    return Number.isFinite(diff) ? Math.max(0, diff) : 0;
+  }
+
+  function formatStudyMin(sec) {
+    const m = Math.floor((sec || 0) / 60);
+    if (m < 60) return `${m} 分鐘`;
+    return `${Math.floor(m / 60)} 小時 ${m % 60} 分`;
   }
 
   let state = loadState();
+  cbtSession = loadCbtSession();
   let currentQ = null;
   let sprintCountInSession = 0;
   let triggerVideoOnce = null;
@@ -389,14 +457,32 @@
       .map(([id]) => id);
   }
 
+  function getPointStatus(baseId) {
+    const p = (state.pointProgress || {})[baseId];
+    const inWrong = (state.wrongQueue || []).includes(baseId);
+    if (p && (p.lastWrong || p.lastGuess || inWrong || p.wrongCount > p.rightCount)) return 'weak';
+    if (p && p.stage >= 2) return 'mastered';
+    if (p && p.stage === 1) return 'pending';
+    if (p && (p.rightCount > 0 || p.assistedRight > 0)) return 'learning';
+    if (state.masteredPoints && state.masteredPoints[baseId]) return 'learning';
+    return 'unseen';
+  }
+
+  function getMasterySummary(pointIds) {
+    const ids = pointIds || BANK.topics.flatMap((t) => t.pointIds);
+    const out = { mastered: 0, pending: 0, learning: 0, weak: 0, unseen: 0, total: ids.length || (BANK.totalPoints || 202) };
+    for (const id of ids) out[getPointStatus(id)] += 1;
+    return out;
+  }
+
   function getVerifiedCount() {
-    return Object.values(state.pointProgress || {}).filter((p) => p && p.stage >= 2).length;
+    return getMasterySummary().mastered;
   }
 
   function getWeakBaseIds() {
     const set = new Set(state.wrongQueue || []);
     for (const [baseId, p] of Object.entries(state.pointProgress || {})) {
-      if (p && (p.wrongCount > p.rightCount || p.lastGuess)) set.add(baseId);
+      if (p && (p.lastWrong || p.wrongCount > p.rightCount || p.lastGuess)) set.add(baseId);
     }
     return [...set];
   }
@@ -404,15 +490,24 @@
   function districtStats(code) {
     const topics = BANK.topics.filter((t) => t.group === code);
     const ptIds = topics.flatMap((t) => t.pointIds);
-    const done = ptIds.filter((id) => state.masteredPoints[id]).length;
-    return { total: ptIds.length, done, topicCount: topics.length };
+    const sum = getMasterySummary(ptIds);
+    return { total: ptIds.length, done: sum.mastered + sum.pending, mastered: sum.mastered, pending: sum.pending, learning: sum.learning, weak: sum.weak, topicCount: topics.length };
   }
 
   function topicStats(topicObj) {
-    return { total: topicObj.pointIds.length, done: topicObj.pointIds.filter((id) => state.masteredPoints[id]).length };
+    const sum = getMasterySummary(topicObj.pointIds);
+    return { total: topicObj.pointIds.length, done: sum.mastered + sum.pending, mastered: sum.mastered };
   }
 
-  function totalMastered() { return Object.keys(state.masteredPoints).length; }
+  function totalMastered() {
+    const s = getMasterySummary();
+    return s.mastered;
+  }
+
+  function totalLearnedOrBetter() {
+    const s = getMasterySummary();
+    return s.mastered + s.pending + s.learning;
+  }
 
   function pickNextQuestion(excludeItemId, forceBaseId) {
     if (!BANK.items.length) return null;
@@ -546,29 +641,33 @@
     const labels = ['日', '一', '二', '三', '四', '五', '六'];
     let activeDays = 0;
     let weekTotal = 0;
+    let weekSec = 0;
     let maxVal = 5;
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today.getTime() - i * DAY_MS);
       const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const cnt = state.dailyLog[k] || 0;
-      if (cnt > 0) activeDays += 1;
+      const sec = (state.studyTimeLog || {})[k] || 0;
+      if (cnt > 0 || sec >= 60) activeDays += 1;
       weekTotal += cnt;
+      weekSec += sec;
       if (cnt > maxVal) maxVal = cnt;
-      days.push({ label: i === 0 ? '今' : labels[d.getDay()], cnt, isToday: i === 0 });
+      days.push({ label: i === 0 ? '今' : labels[d.getDay()], cnt, sec, isToday: i === 0 });
     }
     const todayCount = state.dailyLog[todayKey()] || 0;
+    const todaySec = (state.studyTimeLog || {})[todayKey()] || 0;
     return `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap">
           <h2 style="margin:0">本週溫柔學習足跡</h2>
-          <small style="color:var(--muted);font-size:0.84rem">本週 ${weekTotal} 題 · 今 ${todayCount} 題 · 打卡 ${activeDays}/7 天</small>
+          <small style="color:var(--muted);font-size:0.84rem">本週 ${weekTotal} 題 · 有效學習 ${formatStudyMin(weekSec)} · 打卡 ${activeDays}/7 天</small>
         </div>
-        <div style="font-size:0.84rem;color:var(--muted);margin-top:3px">每天只要解 1 題即點亮打卡，幫你穩住備考節奏（中斷不扣分）</div>
+        <div style="font-size:0.84rem;color:var(--muted);margin-top:3px">今日有效學習 <b>${formatStudyMin(todaySec)}</b>（${todayCount} 題，自動排除閒置）· 每天 1 題即點亮</div>
         <div class="weekly-strip" aria-label="近七日答題紀錄">
           ${days.map((d) => {
             const h = d.cnt ? Math.max(24, Math.round((d.cnt / maxVal) * 100)) : 6;
             const cls = `${d.isToday ? 'today' : ''} ${d.cnt > 0 ? 'has-val' : 'empty'}`;
-            return `<div class="day-col ${cls}"><b class="day-cnt">${d.cnt > 0 ? d.cnt : '·'}</b><div class="day-bar-wrap" title="${d.cnt} 題"><div class="day-bar" style="height:${h}%"></div></div><span>${d.label}</span></div>`;
+            return `<div class="day-col ${cls}"><b class="day-cnt">${d.cnt > 0 ? d.cnt : '·'}</b><div class="day-bar-wrap" title="${d.cnt} 題 / ${formatStudyMin(d.sec)}"><div class="day-bar" style="height:${h}%"></div></div><span>${d.label}</span></div>`;
           }).join('')}
         </div>
       </div>
@@ -576,22 +675,32 @@
   }
 
   function renderHomeView() {
-    const mastered = totalMastered();
-    const wrongCount = getWeakBaseIds().length;
+    const sum = getMasterySummary();
+    const mastered = sum.mastered;
+    const learnedTotal = sum.mastered + sum.pending + sum.learning;
+    const wrongCount = sum.weak;
     const dueCount = getDueReviewBaseIds().length;
     const favCount = Object.keys(state.bookmarks || {}).filter((k) => state.bookmarks[k]).length;
-    const pct = Math.round((mastered / (BANK.totalPoints || 202)) * 100);
+    const pct = Math.round((mastered / (sum.total || 202)) * 100);
+    const remainDays = daysUntilExam();
     const nextMilestone = MILESTONES.find((m) => !state.unlockedMilestones[m.at]);
     const remainToNext = nextMilestone ? Math.max(1, nextMilestone.at - state.totalSolved) : 0;
     const unlockedCount = Object.keys(state.unlockedMilestones).length;
     const needBackupBanner = state.totalSolved >= 20 && state.totalSolved >= (state.lastBackupPromptAt || 0) + 20;
-    const smartNext = dueCount > 0
-      ? { act: 'go-sprint:DUE:5', title: `優先：${dueCount} 個考點到期 7 天獨立驗證`, sub: '趁記憶剛好要淡化時換題重測，一舉轉成「綠燈真掌握」' }
-      : wrongCount > 0
-        ? { act: 'go-sprint:WEAK:5', title: `優先：先清掉 ${wrongCount} 個弱點／用猜的考點`, sub: '考場失分 80% 來自重複踩雷，5 分鐘把洞補起來最划算' }
-        : mastered < (BANK.totalPoints || 202)
-          ? { act: 'go-case1', title: `推薦：推進第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章故事（剩 ${(BANK.totalPoints || 202) - mastered} 考點）`, sub: '照 5 站流水線把 22 章破完，順手穿插 5 題中級複合特訓' }
-          : { act: 'go-cbt', title: '考前最後一哩：打一場 CBT 50 題模擬考', sub: '目標 L21＋L22 雙科皆 ≥ 75 分，達標就能安心去正式站盲測' };
+    const hasUnfinishedCbt = !!(cbtSession && !cbtSession.submitted);
+    const cbtAnswered = hasUnfinishedCbt ? Object.keys(cbtSession.answers || {}).length : 0;
+    const cbtRemainSec = hasUnfinishedCbt ? Math.max(0, (cbtSession.durationSec || 5400) - Math.floor((Date.now() - cbtSession.startedAt) / 1000)) : 0;
+
+    // Dynamic recommendation considering exam countdown, due reviews, weak points, and mastery (#29)
+    const smartNext = hasUnfinishedCbt
+      ? { act: 'cbt-resume', title: `續考未完成的 CBT 模擬考（${cbtAnswered}/${cbtSession.items.length} 題 · 剩 ${formatCbtClock(cbtRemainSec)}）`, sub: '考試進度與計時已自動保存，點此立即回到考場' }
+      : dueCount > 0
+        ? { act: 'go-sprint:DUE:5', title: `優先：${dueCount} 個考點到期 7 天獨立驗證`, sub: '趁記憶淡化前獨立換題重測，一舉升級為「🟢 真正掌握」' }
+        : wrongCount > 0
+          ? { act: 'go-sprint:WEAK:5', title: `優先：先補起 ${wrongCount} 個「🔴 需要補強」考點`, sub: `離破案倒數 ${remainDays} 天，先把猜題與錯題補牢最划算` }
+          : remainDays <= 30 && mastered >= 120
+            ? { act: 'go-cbt', title: `考前衝刺（倒數 ${remainDays} 天）：打一場 CBT 50 題模擬考`, sub: '目標 L21＋L22 雙科皆 ≥ 75 分安全綠燈' }
+            : { act: 'go-case1', title: `推薦：繼續第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章調查（剩 ${Math.max(0, sum.total - learnedTotal)} 個未學考點）`, sub: `離破案還有 ${remainDays} 天，每天 10 分鐘照 5 階段路線穩穩推進` };
 
     const unreadMs = MILESTONES.filter((m) => state.totalSolved >= m.at && !state.unlockedMilestones[m.at]);
     return {
@@ -601,6 +710,19 @@
       speaker: '華 · 數據偵探社',
       caption: '「' + greetingByHour() + '」',
       html: `
+        ${storageSaveError ? `
+          <div class="backup-banner" style="border-color:var(--warn);background:var(--warn-soft)">
+            <span>⚠️ ${esc(storageSaveError)}</span>
+            <div style="display:flex;gap:5px">
+              <button type="button" class="primary" data-act="download-json">下載備份</button>
+              <button type="button" data-act="retry-save">重試存檔</button>
+            </div>
+          </div>
+        ` : ''}
+        <div class="countdown-strip">
+          <span>⏳ <b>離破案還有 ${remainDays} 天</b>（目標：${esc(state.examDate || '2027-04-17')} iPAS L21＋L22）</span>
+          <button type="button" class="mini-pill" data-act="open-hua-tab:backup">調整考期</button>
+        </div>
         ${!state.stealth && unreadMs.length ? `
           <div class="backup-banner" style="border-color:var(--gold);background:var(--gold-soft)">
             <span>✨ 你已解鎖 <b>${unreadMs.length} 段</b>華的專屬劇情（最新：《${esc(unreadMs[0].title)}》）</span>
@@ -616,8 +738,7 @@
             </div>
           </div>
         ` : ''}
-        <div class="eyebrow">${state.stealth ? 'iPAS 中級 · 5 環因果 × L21＋L22' : '2035 數據之城 · 5 站流水線 × 6 大案 × L21＋L22'}</div>
-        <h1 class="scene-title">${state.stealth ? 'L21＋L22 考點總覽與練習' : '今天，和華一起拿下考點'}</h1>
+        <h1 class="scene-title" style="margin-top:4px">${state.stealth ? 'L21＋L22 備考中樞' : '今天，和華一起推進破案'}</h1>
 
         <button type="button" class="smart-next-card" data-act="${smartNext.act}">
           <span class="smart-next-tag">🎯 今日最划算下一步</span>
@@ -627,42 +748,52 @@
 
         <div class="hero-actions">
           <button type="button" class="hero-btn primary" data-act="go-case1">
-            <b>◈ ${state.stealth ? `${mastered > 0 ? `繼續第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章實戰（已保留 ${mastered}/${BANK.totalPoints} 考點）` : '開始 22 章全考點實戰模式'}` : `故事模式：第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章（已攻克 ${mastered}/${BANK.totalPoints} 考點）`}</b>
-            <small>6 大案件 × 22 個調查章節，照 5 站因果地圖把 202 個考點全部攻克</small>
+            <b>◈ ${state.stealth ? `繼續第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章實戰（真正掌握 ${mastered}/${sum.total}）` : `故事模式：第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章（邊破案邊學 202 考點）`}</b>
+            <small>6 大案件 × 22 個調查章節 · 先學觀念再搜證破案</small>
           </button>
           <button type="button" class="hero-btn" data-act="go-sprint:ALL:0">
-            <b>▶ ${state.stealth ? '開始無縫連刷練習' : '開始和華無縫連刷（自由刷題／間隔複習）'}</b>
+            <b>▶ ${state.stealth ? '開始無縫連刷（688 題）' : '開始和華無縫連刷（自由刷題／間隔驗證）'}</b>
             <small>202 考點 · ${BANK.totalItems} 道變式題${!state.stealth && nextMilestone ? ` · 再 ${remainToNext} 題解鎖《${esc(nextMilestone.title)}》` : ''}</small>
           </button>
-          <div style="display:flex;gap:6px">
-            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:0.9rem;border-color:var(--gold)" data-act="go-exam-drill">🔥 中級複合＋Python 特訓 (40題)</button>
-            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:0.9rem;border-color:var(--teal)" data-act="go-cbt">⏱ CBT 模擬考場 (50題/90分)</button>
-          </div>
-          <div class="quick-session-row" aria-label="上班族碎片時間模式">
-            <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:5"><b>5 分鐘</b><small>5 題</small></button>
-            <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:10"><b>10 分鐘</b><small>10 題</small></button>
-            <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:20"><b>20 分鐘</b><small>20 題</small></button>
-            <button type="button" class="quick-session-btn" data-act="go-sprint:WEAK:5"><b>弱點急救</b><small>${wrongCount} 待補</small></button>
-          </div>
-          <div style="display:flex;gap:6px">
-            ${!state.stealth ? `<button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:0.9rem" data-act="go-chat">💬 華的私訊${unreadChatCount() > 0 ? `<span class="badge-dot">${unreadChatCount()}</span>` : ''}</button>` : ''}
-            <button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:0.9rem" data-act="go-mini">🎮 30 秒小遊戲（快篩／連連看）</button>
-          </div>
-          ${dueCount > 0 || favCount > 0 ? `
-            <div style="display:flex;gap:6px">
-              ${dueCount > 0 ? `<button type="button" class="secondary" style="flex:1;min-height:36px;padding:5px 8px;font-size:0.9rem" data-act="go-sprint:DUE:5">↺ 到期驗證 (${dueCount})</button>` : ''}
-              ${favCount > 0 ? `<button type="button" class="secondary" style="flex:1;min-height:36px;padding:5px 8px;font-size:0.9rem" data-act="go-sprint:FAV:0">★ 口袋收藏 (${favCount})</button>` : ''}
-            </div>
-          ` : ''}
         </div>
 
-        <div class="stats-row">
-          <div class="stat-box"><b>${mastered}/${BANK.totalPoints}</b><small>考點 (${pct}%)</small></div>
-          <div class="stat-box"><b>${state.totalSolved} 題</b><small>實戰 · 連勝 ${state.streak}</small></div>
-          <div class="stat-box"><b>${state.stealth ? wrongCount : unlockedCount + '/' + MILESTONES.length}</b><small>${state.stealth ? '弱點數' : '已解鎖劇情'}</small></div>
+        <div class="card" style="padding:11px 13px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+            <b>📊 統一 5 級掌握度（${mastered}/${sum.total} 真正掌握 · ${pct}%）</b>
+            <small style="color:var(--muted)">實戰 ${state.totalSolved} 題 · 連勝 ${state.streak}</small>
+          </div>
+          <div class="mastery-5-pills">
+            <span class="m5-pill g">🟢 真正掌握 ${sum.mastered}</span>
+            <span class="m5-pill y">🟡 待驗證 ${sum.pending}</span>
+            <span class="m5-pill b">🔵 學習中 ${sum.learning}</span>
+            <span class="m5-pill r">🔴 需補強 ${sum.weak}</span>
+            <span class="m5-pill n">⚪ 未學 ${sum.unseen}</span>
+          </div>
         </div>
 
         ${renderWeeklyStrip()}
+
+        <details class="topic-details">
+          <summary><span>🧰 更多練習模式（5/10/20 分鐘・40 題特訓・CBT 模考・小遊戲）</span></summary>
+          <div style="display:grid;gap:8px;margin-top:8px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="secondary" style="flex:1 1 160px;border-color:var(--gold)" data-act="go-exam-drill">🔥 中級複合＋Python 特訓 (40題)</button>
+              <button type="button" class="secondary" style="flex:1 1 160px;border-color:var(--teal)" data-act="${hasUnfinishedCbt ? 'cbt-resume' : 'go-cbt'}">⏱ ${hasUnfinishedCbt ? '續考 CBT 模擬考' : 'CBT 模擬考場 (50題/90分)'}</button>
+            </div>
+            <div class="quick-session-row" aria-label="上班族碎片時間模式">
+              <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:5"><b>5 分鐘</b><small>5 題</small></button>
+              <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:10"><b>10 分鐘</b><small>10 題</small></button>
+              <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:20"><b>20 分鐘</b><small>20 題</small></button>
+              <button type="button" class="quick-session-btn" data-act="go-sprint:WEAK:5"><b>弱點急救</b><small>${wrongCount} 待補</small></button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${!state.stealth ? `<button type="button" class="secondary" style="flex:1" data-act="go-chat">💬 華的私訊${unreadChatCount() > 0 ? `<span class="badge-dot">${unreadChatCount()}</span>` : ''}</button>` : ''}
+              <button type="button" class="secondary" style="flex:1" data-act="go-mini">🎮 30 秒小遊戲（40快篩／12組連連看）</button>
+              ${dueCount > 0 ? `<button type="button" class="secondary" style="flex:1" data-act="go-sprint:DUE:5">↺ 到期驗證 (${dueCount})</button>` : ''}
+              ${favCount > 0 ? `<button type="button" class="secondary" style="flex:1" data-act="go-sprint:FAV:0">★ 口袋收藏 (${favCount})</button>` : ''}
+            </div>
+          </div>
+        </details>
 
         <details class="topic-details">
           <summary><span>展開 7 大知識區域（快速選區開刷）</span><span class="pill" style="margin:0">22 主題</span></summary>
@@ -673,7 +804,7 @@
                 <button type="button" class="district-btn" data-act="go-sprint:${d.code}:0">
                   <b>${esc(d.code)} · ${esc(d.name)}</b>
                   <small>${esc(d.desc)}</small>
-                  <span class="pill">${st.done}/${st.total} 考點 →</span>
+                  <span class="pill">🟢 ${st.mastered} 掌握 · 🟡 ${st.pending} 待驗 / ${st.total} →</span>
                 </button>
               `;
             }).join('')}
@@ -744,19 +875,31 @@
 
   function buildFeedbackHTML(q, isRight, isGuess, pInfo) {
     const inWeak = (state.wrongQueue || []).includes(q.baseId);
+    const wasAssisted = !!(pInfo && pInfo.lastAssist);
+    const statusLine = isRight
+      ? (isGuess
+        ? '✓ 答對（標記用猜的 → 列入「需要補強」明日複習）'
+        : wasAssisted
+          ? '✓ 答對（使用輔助提示 → 列入「學習中」，獨立作答才計入真正掌握）'
+          : pInfo && pInfo.stage >= 2
+            ? '🟢 獨立驗證通過 → 真正掌握（14 天長效複習）'
+            : '🟡 獨立答對！列入「待驗證」（7 天後換題獨立驗證）')
+      : '🔴 答錯！已動態降級為「需要補強」，排入錯題回馬槍';
+    const optNotesHtml = q.optNotes && Array.isArray(q.optNotes) ? `
+      <div class="opt-notes-box">
+        <b>🔍 各選項解析：</b>
+        ${q.optNotes.map((note, idx) => `<div class="opt-note-row ${idx === ['A', 'B', 'C', 'D'].indexOf(q.correct) ? 'is-ans' : ''}">${esc(note)}</div>`).join('')}
+        ${q.trap ? `<div class="opt-trap">⚠️ <b>常見陷阱：</b>${esc(q.trap)}</div>` : ''}
+      </div>
+    ` : '';
     return `
       <div class="feedback ${isRight ? '' : 'warn'}">
-        <b>${isRight
-          ? (isGuess
-            ? '✓ 答對（標記用猜的 → 已排入明日複習與弱點急救）'
-            : pInfo && pInfo.stage >= 2
-              ? '✓ 獨立驗證通過（14 天長效複習）'
-              : '✓ 答對！已排入 7 天後換題驗證')
-          : '✕ 差一點！已排入錯題回馬槍'}</b>
+        <b>${statusLine}</b>
         <div>${esc(q.why)}</div>
+        ${optNotesHtml}
         ${isRight && !isGuess ? `
           <div style="margin-top:8px">
-            <button type="button" class="mini-pill ${inWeak ? 'teal-on' : ''}" data-act="mark-guess-post:${esc(q.baseId)}">${inWeak ? '✓ 已標記為「其實是猜的／待加強」' : '📌 其實是猜的，我還不懂（加入弱點急救）'}</button>
+            <button type="button" class="mini-pill ${inWeak ? 'teal-on' : ''}" data-act="mark-guess-post:${esc(q.baseId)}">${inWeak ? '✓ 已標記為「其實是猜的／需要補強」' : '📌 其實是猜的，我還不懂（加入需要補強）'}</button>
           </div>
         ` : ''}
       </div>
@@ -794,20 +937,18 @@
   }
 
   function buildLearnFirstGateHTML(q) {
-    const guide = getMods().CHAPTER_GUIDES?.[q.topic];
     return `
       <div class="learn-gate">
         <div class="learn-gate-head">
-          <span>🎓 ${state.stealth ? '作答前 10 秒觀念速讀' : '華的作答前 10 秒小提醒（先懂再選，不用盲猜）'}</span>
+          <span>🎓 ${state.stealth ? '本題對應觀念速讀' : '華的作答前觀念對焦（只講這題的關鍵原理）'}</span>
         </div>
         <div class="learn-gate-body">
-          <div class="learn-gate-topic">【${esc(q.name)}】</div>
+          <div class="learn-gate-topic">本題考點：【${esc(q.name)}】</div>
           <p style="margin:6px 0 0">${esc(q.lesson)}</p>
-          ${guide?.mantra ? `<div class="cheat-mantra" style="margin-top:8px">💡 <b>口訣：</b>${esc(guide.mantra)}</div>` : ''}
         </div>
         <div class="learn-gate-actions">
-          <button type="button" class="primary" style="flex:1" data-act="reveal-choices">✓ 我看懂觀念了，亮出選項考我！ →</button>
-          <button type="button" class="secondary" data-act="toggle-learn-first">切回直接盲測</button>
+          <button type="button" class="primary" style="flex:1" data-act="reveal-choices">✓ 看懂了，亮出選項作答 →</button>
+          <button type="button" class="secondary" data-act="toggle-learn-first">切回獨立盲測</button>
         </div>
       </div>
     `;
@@ -1000,11 +1141,85 @@
     return { done, total: tObj.pointIds.length };
   }
 
+  function buildChapterBreadcrumbHTML(ch, phase) {
+    const steps = [
+      { id: 'open', label: '① 劇情', act: 'ch-open' },
+      { id: 'teach', label: '② 小教室', act: 'ch-teach:0' },
+      { id: 'play', label: '③ 搜證', act: 'ch-start' },
+      { id: 'close', label: '④ 結案', act: 'ch-close' }
+    ];
+    const order = ['open', 'teach', 'play', 'close'];
+    const curIdx = Math.max(0, order.indexOf(phase));
+    return `
+      <nav class="ch-breadcrumb" aria-label="章節學習流程">
+        ${steps.map((s, idx) => {
+          const cls = s.id === phase ? 'now' : idx < curIdx ? 'done' : '';
+          return `<button type="button" class="ch-crumb ${cls}" data-act="${s.act}">${s.label}</button>`;
+        }).join('<span class="ch-crumb-sep" aria-hidden="true">›</span>')}
+      </nav>
+    `;
+  }
+
+  function calcCh1SimMetrics(thresholdPct) {
+    const t = Math.max(10, Math.min(90, Number(thresholdPct) || 50));
+    // Realistic 1,000-transaction Dawn Project distribution (10 frauds, 990 normals)
+    const table = [
+      { t: 10, tp: 10, fp: 180 },
+      { t: 20, tp: 10, fp: 95 },
+      { t: 30, tp: 9, fp: 36 },
+      { t: 40, tp: 8, fp: 17 },
+      { t: 50, tp: 6, fp: 8 },
+      { t: 60, tp: 4, fp: 3 },
+      { t: 70, tp: 2, fp: 1 },
+      { t: 80, tp: 1, fp: 0 },
+      { t: 90, tp: 0, fp: 0 }
+    ];
+    let row = table[4];
+    for (const r of table) {
+      if (Math.abs(r.t - t) <= Math.abs(row.t - t)) row = r;
+    }
+    const tp = row.tp;
+    const fn = 10 - tp;
+    const fp = row.fp;
+    const tn = 990 - fp;
+    const acc = ((tp + tn) / 1000) * 100;
+    const recall = (tp / 10) * 100;
+    const prec = (tp + fp) > 0 ? (tp / (tp + fp)) * 100 : 0;
+    const costK = fn * 500 + fp * 0.5; // 50萬/漏報 (500千) vs 500元/誤報 (0.5千)
+    let verdict = '平衡區間：兼顧召回與人工覆核量。';
+    if (t >= 80) verdict = '⚠️ 門檻過高：幾乎不報警，Accuracy 看似 99%，卻漏掉幾乎所有異常！';
+    else if (t <= 20) verdict = '⚠️ 門檻過低：異常全抓到（Recall 100%），但誤報暴增、人工覆核大塞車！';
+    else if (t === 30 || t === 40) verdict = '✅ 實務黃金區：在漏報 50 萬 vs 誤報 500 元的代價下，整體風險成本最低！';
+    return { t: row.t, tp, fn, fp, tn, acc, recall, prec, costK, verdict };
+  }
+
+  function buildCh1SimBodyHTML(thresholdPct) {
+    const m = calcCh1SimMetrics(thresholdPct);
+    return `
+      <div class="ch1-sim-grid">
+        <div class="ch1-sim-cell ok"><span>TP（抓到真異常）</span><b>${m.tp} 筆</b></div>
+        <div class="ch1-sim-cell bad"><span>FN（漏報真異常）</span><b>${m.fn} 筆</b></div>
+        <div class="ch1-sim-cell warn"><span>FP（誤攔正常戶）</span><b>${m.fp} 筆</b></div>
+        <div class="ch1-sim-cell"><span>TN（正常放行）</span><b>${m.tn} 筆</b></div>
+      </div>
+      <div class="ch1-sim-kpis">
+        <span>準確率 Accuracy <b>${m.acc.toFixed(1)}%</b></span>
+        <span>召回率 Recall <b>${m.recall.toFixed(0)}%</b></span>
+        <span>精確率 Precision <b>${(m.tp + m.fp) ? m.prec.toFixed(1) + '%' : '—'}</b></span>
+        <span>預估風險成本 <b>${m.costK.toFixed(1)} 千元</b></span>
+      </div>
+      <div class="ch1-sim-verdict">${esc(m.verdict)}</div>
+    `;
+  }
+
   function pickChapterQuestion(topicId, excludeItemId) {
     if (!BANK.items.length) return null;
-    const list = BANK.items.filter((q) => q.topic === topicId);
+    const ch1CaseItems = topicId === 'L22402' && Array.isArray(getMods().CH1_CASE_ITEMS) && getMods().CH1_CASE_ITEMS.length
+      ? getMods().CH1_CASE_ITEMS
+      : null;
+    const list = ch1CaseItems || BANK.items.filter((q) => q.topic === topicId);
     if (!list.length) return pickNextQuestion(excludeItemId);
-    const unmastered = list.filter((q) => !state.masteredPoints[q.baseId] && q.id !== excludeItemId);
+    const unmastered = list.filter((q) => getPointStatus(q.baseId) !== 'mastered' && !state.masteredPoints[q.baseId] && q.id !== excludeItemId);
     if (unmastered.length) return wrapQuestion(unmastered[0], false);
     const unseen = list.filter((q) => !state.answeredItems[q.id] && q.id !== excludeItemId);
     if (unseen.length) return wrapQuestion(unseen[0], false);
@@ -1249,34 +1464,94 @@
       const tPicked = state.teachQuizPicked;
       const showCheat = !tQuiz || tPicked !== null;
       const cards = [];
-      cards.push({
-        title: `案前 1 分鐘・華帶你聽懂《${ch.short}》`,
-        body: `
-          ${guide?.analogy ? renderVnBubble('hua', guide.analogy, !tQuiz || tPicked === null) : `<p>${esc(ch.goal)}</p>`}
-          ${tQuiz ? `
-            <div class="vn-quiz-box">
-              ${renderVnBubble('hua', '小考你一下：' + tQuiz.ask, tPicked === null)}
-              ${tPicked === null ? `
-                <div class="vn-choices">
-                  ${tQuiz.opts.map((o, i) => `<button type="button" class="choice-btn" data-act="teach-quiz:${i}">💬 ${esc(o.label)}</button>`).join('')}
-                </div>
-                <div style="text-align:right;margin-top:6px"><button type="button" class="mini-pill" data-act="teach-quiz:skip">直接看對照表 ▾</button></div>
-              ` : tPicked === 'skip' ? '' : `
-                ${renderVnBubble('player', tQuiz.opts[tPicked]?.label || '', false)}
-                ${renderVnBubble('hua', tQuiz.opts[tPicked]?.reply || '', true)}
-              `}
+
+      if (ch.num === 1) {
+        // Wave 2 Gold-Standard Pilot: Chapter 1 Progressive Classroom (#08, #09, #10, #14)
+        cards.push({
+          title: '步驟 1 / 3 · 先懂 2×2 混淆矩陣（不靠死背）',
+          body: `
+            <div class="evidence-box" style="margin-bottom:10px">
+              <b>🎯 本章學習目標與驗收標準（L22402）</b>
+              先備知識：無（零基礎可讀）｜完成後你將能：① 看懂 2×2 混淆矩陣 ② 分清 Recall 與 Precision ③ 依漏報／誤報成本調整門檻｜驗收標準：獨立答對本章 8 道曙光案現場題（不依賴提示）。
             </div>
-          ` : ''}
-          ${showCheat ? buildVisualCheatHTML(ch.topic) : ''}
-        `
-      });
+            ${renderVnBubble('hua', '在談 99% 準確率之前，我們先認識所有分類指標的地基——「混淆矩陣（Confusion Matrix）」。把它想成機場安檢，只看兩件事：「這人是不是真的壞人」和「安檢門有沒有響」：', true)}
+            <div class="ch1-sim-grid" style="margin-top:8px">
+              <div class="ch1-sim-cell ok"><span>TP 真陽性（抓對了）</span><b>真異常 ＋ 有報警</b></div>
+              <div class="ch1-sim-cell bad"><span>FN 偽陰性（漏網之魚）</span><b>真異常 ＋ 沒報警</b></div>
+              <div class="ch1-sim-cell warn"><span>FP 偽陽性（誤攔好人）</span><b>真正常 ＋ 亂報警</b></div>
+              <div class="ch1-sim-cell"><span>TN 真陰性（正常通關）</span><b>真正常 ＋ 沒報警</b></div>
+            </div>
+            <p style="font-size:0.88rem;color:var(--muted);margin:8px 0 0">💡 剛剛你查出的 99% 假報告，就是 <b>TN=990、FN=10、TP=0、FP=0</b>——一筆壞人都沒抓到！</p>
+          `
+        });
+        cards.push({
+          title: '步驟 2 / 3 · Recall 抓壞人 vs Precision 別誤殺',
+          body: `
+            ${guide?.analogy ? renderVnBubble('hua', guide.analogy, !tQuiz || tPicked === null) : ''}
+            ${tQuiz ? `
+              <div class="vn-quiz-box">
+                ${renderVnBubble('hua', '小考你一下：' + tQuiz.ask, tPicked === null)}
+                ${tPicked === null ? `
+                  <div class="vn-choices">
+                    ${tQuiz.opts.map((o, i) => `<button type="button" class="choice-btn" data-act="teach-quiz:${i}">💬 ${esc(o.label)}</button>`).join('')}
+                  </div>
+                  <div style="text-align:right;margin-top:6px"><button type="button" class="mini-pill" data-act="teach-quiz:skip">直接看對照表 ▾</button></div>
+                ` : tPicked === 'skip' ? '' : `
+                  ${renderVnBubble('player', tQuiz.opts[tPicked]?.label || '', false)}
+                  ${renderVnBubble('hua', tQuiz.opts[tPicked]?.reply || '', true)}
+                `}
+              </div>
+            ` : ''}
+            ${showCheat ? buildVisualCheatHTML(ch.topic) : ''}
+          `
+        });
+        const curT = Math.max(10, Math.min(90, Number(state.ch1Threshold) || 50));
+        cards.push({
+          title: '步驟 3 / 3 · 親手拖拉「警示門檻滑桿」看代價',
+          body: `
+            ${renderVnBubble('hua', '拖動下面這根滑桿，調整「曙光計畫 1,000 筆交易」的異常警示門檻（分數 ≥ 門檻就報警），親眼看看 TP / FN / FP 與風險成本怎麼連動！', true)}
+            <div class="ch1-sim-box">
+              <div class="ch1-sim-head">
+                <label for="ch1-threshold-slider"><b>異常警示門檻（Threshold）</b></label>
+                <span class="pill" id="ch1-threshold-val" style="margin:0">${(curT / 100).toFixed(2)}</span>
+              </div>
+              <input type="range" id="ch1-threshold-slider" min="10" max="90" step="10" value="${curT}" aria-label="調整異常警示門檻">
+              <div class="ch1-sim-scale"><span>0.10（超嚴格・狂報警）</span><span>0.50</span><span>0.90（超寬鬆・幾乎不報）</span></div>
+              <div id="ch1-sim-live">${buildCh1SimBodyHTML(curT)}</div>
+            </div>
+          `
+        });
+      } else {
+        cards.push({
+          title: `案前 1 分鐘・華帶你聽懂《${ch.short}》`,
+          body: `
+            ${guide?.analogy ? renderVnBubble('hua', guide.analogy, !tQuiz || tPicked === null) : `<p>${esc(ch.goal)}</p>`}
+            ${tQuiz ? `
+              <div class="vn-quiz-box">
+                ${renderVnBubble('hua', '小考你一下：' + tQuiz.ask, tPicked === null)}
+                ${tPicked === null ? `
+                  <div class="vn-choices">
+                    ${tQuiz.opts.map((o, i) => `<button type="button" class="choice-btn" data-act="teach-quiz:${i}">💬 ${esc(o.label)}</button>`).join('')}
+                  </div>
+                  <div style="text-align:right;margin-top:6px"><button type="button" class="mini-pill" data-act="teach-quiz:skip">直接看對照表 ▾</button></div>
+                ` : tPicked === 'skip' ? '' : `
+                  ${renderVnBubble('player', tQuiz.opts[tPicked]?.label || '', false)}
+                  ${renderVnBubble('hua', tQuiz.opts[tPicked]?.reply || '', true)}
+                `}
+              </div>
+            ` : ''}
+            ${showCheat ? buildVisualCheatHTML(ch.topic) : ''}
+          `
+        });
+      }
+
       if (bankLoaded) {
         const seen = new Set();
         const topicPts = [];
         for (const it of BANK.items) {
           if (it.topic === ch.topic && !seen.has(it.baseId)) {
             seen.add(it.baseId);
-            topicPts.push({ name: it.name, lesson: it.lesson, done: !!state.masteredPoints[it.baseId] });
+            topicPts.push({ name: it.name, lesson: it.lesson, done: getPointStatus(it.baseId) === 'mastered' });
           }
         }
         const chunkSize = 3;
@@ -1310,6 +1585,7 @@
         caption: isLast ? '「重點都抓到了吧？現在馬上進考題，保證不用盲猜！」' : '「別急著寫題目，我先花 1 分鐘用白話帶你看懂這章的核心！」',
         html: `
           ${caseSwitcherHtml}
+          ${buildChapterBreadcrumbHTML(ch, 'teach')}
           <div class="sprint-bar">
             <span>📖 <b>第${String(ch.num).padStart(2, '0')}章小教室</b> · 第 <b>${cIdx + 1}/${cards.length}</b> 張教學卡</span>
             <button type="button" class="scope-toggle" data-act="ch-start">跳過直接開考</button>
@@ -1336,7 +1612,7 @@
           picId: ch.pic, castPhoto: useCastStage ? castInfo : null, videoKey: ch.video, voiceKey: 'hello',
           speaker: useCastStage ? `${castInfo.name} · ${castInfo.role}` : `華 · ${caseObj.title}`,
           caption: ch.huaOpen,
-          html: `${caseSwitcherHtml}${chapterStripHtml}<div class="card"><p>載入本章考點中…</p></div>`
+          html: `${caseSwitcherHtml}${chapterStripHtml}${buildChapterBreadcrumbHTML(ch, 'play')}<div class="card"><p>載入本章考點中…</p></div>`
         };
       }
       if (!currentQ || currentQ.item.topic !== ch.topic) currentQ = pickChapterQuestion(ch.topic, null);
@@ -1364,6 +1640,7 @@
         caption: currentQ.picked === null ? ch.huaOpen : currentQ.huaMsg,
         html: `
           ${caseSwitcherHtml}
+          ${buildChapterBreadcrumbHTML(ch, 'play')}
           <div class="sprint-bar">
             <span><b>第${String(ch.num).padStart(2, '0')}章</b> · 搜證進度 <b>${prog.done}/${prog.total}</b></span>
             <div style="display:flex;gap:4px">
@@ -1420,6 +1697,7 @@
         html: `
           ${caseSwitcherHtml}
           ${chapterStripHtml}
+          ${buildChapterBreadcrumbHTML(ch, 'close')}
           <div class="milestone-card">
             <div class="eyebrow">📁 偵探社結案卷宗 · 第 ${String(ch.num).padStart(2, '0')} 章破案（${esc(caseObj.title)}）</div>
             <h2>${esc(ch.title)}</h2>
@@ -1448,6 +1726,9 @@
     const choicePicked = state.vnChoice;
     const activeLine = chScript.lines[step];
     const activeCastForStage = activeLine && activeLine.who && castMap[activeLine.who] ? castMap[activeLine.who] : (activeLine?.who === 'hua' ? null : (useCastStage ? castInfo : null));
+    const clue = ch.num === 1 ? chScript.interactiveClue : null;
+    const clueFound = !clue || !!state.ch1ClueFound;
+    const lastClueCell = clue && state.ch1CluePicked ? clue.cells.find((c) => c.id === state.ch1CluePicked) : null;
 
     return {
       picId: ch.pic,
@@ -1459,6 +1740,7 @@
       html: `
         ${caseSwitcherHtml}
         ${chapterStripHtml}
+        ${buildChapterBreadcrumbHTML(ch, 'open')}
         ${ring ? `<div class="causal-coord">📍 <b>因果座標・${esc(ring.station)}</b>｜${esc(ring.why)}</div>` : ''}
         <div class="sprint-bar">
           <span>🎬 <b>${esc(ch.title)}</b> · 對話 ${step + 1}/${totalLines}</span>
@@ -1467,18 +1749,32 @@
         <div class="card vn-stage" style="margin-top:0">
           <div class="vn-log">
             ${chScript.lines.slice(0, step + 1).map((ln, i) => renderVnBubble(ln.who, ln.text, i === step && choicePicked === null)).join('')}
-            ${atChoiceStage && choicePicked !== null && chScript.choices?.[choicePicked] ? `
+            ${atChoiceStage && clue ? `
+              <div class="ch1-clue-box">
+                <div class="eyebrow" style="margin-bottom:4px">📋 原始證據表（1,000 筆實測紀錄）</div>
+                <p style="margin:0 0 8px;font-size:0.9rem">${esc(clue.prompt)}</p>
+                <div class="ch1-clue-grid">
+                  ${clue.cells.map((c) => {
+                    const isPicked = state.ch1CluePicked === c.id;
+                    const cls = isPicked ? (c.ok ? 'hit-ok' : 'hit-miss') : (clueFound && c.ok ? 'hit-ok' : '');
+                    return `<button type="button" class="ch1-clue-cell ${cls}" data-act="ch1-clue:${c.id}">${esc(c.label)}</button>`;
+                  }).join('')}
+                </div>
+                ${lastClueCell ? `<div class="feedback ${lastClueCell.ok ? '' : 'warn'}" style="margin-top:8px">${esc(lastClueCell.note)}</div>` : ''}
+              </div>
+            ` : ''}
+            ${atChoiceStage && clueFound && choicePicked !== null && chScript.choices?.[choicePicked] ? `
               ${renderVnBubble('player', chScript.choices[choicePicked].label.replace(/^[「『]|[」』]$/g, ''), false)}
               ${renderVnBubble('hua', chScript.choices[choicePicked].reply, true)}
             ` : ''}
           </div>
-          ${atChoiceStage && choicePicked === null && chScript.choices?.length ? `
+          ${atChoiceStage && clueFound && choicePicked === null && chScript.choices?.length ? `
             <div class="vn-prompt-label">👇 輪到你回應，推進劇情：</div>
             <div class="vn-choices">
               ${chScript.choices.map((c, idx) => `<button type="button" class="choice-btn vn-choice-btn" data-act="vn-pick:${idx}">💬 ${esc(c.label)}</button>`).join('')}
             </div>
           ` : ''}
-          ${atChoiceStage && (choicePicked !== null || !chScript.choices?.length) ? `
+          ${atChoiceStage && clueFound && (choicePicked !== null || !chScript.choices?.length) ? `
             <div class="evidence-box" style="margin-top:10px"><b>🎯 本章調查任務（${esc(ch.topic)} · 已收集 ${prog.done}/${prog.total} 證據）</b>${esc(ch.goal)}</div>
           ` : ''}
         </div>
@@ -1486,6 +1782,8 @@
           ${!atChoiceStage ? `
             <button type="button" class="primary" data-act="vn-next">繼續對話（${step + 2}/${totalLines}）▶</button>
             <button type="button" class="secondary" data-act="ch-teach:0">跳過進小教室</button>
+          ` : !clueFound ? `
+            <button type="button" class="secondary" style="flex:1" data-act="ch1-clue:tp">先幫我指出矛盾（或直接點上方表格）</button>
           ` : choicePicked === null && chScript.choices?.length ? `
             <button type="button" class="secondary" style="flex:1" data-act="ch-teach:0">或直接進 1 分鐘小教室 →</button>
           ` : !alreadyTaught ? `
@@ -1519,7 +1817,7 @@
         <div class="eyebrow">10 個免連網互動實驗</div>
         <h1 class="scene-title">⚗ ${esc(active.title)}</h1>
         <div class="filter-row" aria-label="選擇實驗">
-          ${labs.map((l, i) => `<button type="button" class="filter-chip ${l.id === active.id ? 'active' : ''}" data-act="pick-lab:${l.id}">${i + 1}. ${esc(l.title.slice(0, 7))}</button>`).join('')}
+          ${labs.map((l, i) => `<button type="button" class="filter-chip ${l.id === active.id ? 'active' : ''}" data-act="pick-lab:${l.id}">${i + 1}. ${esc(l.shortTitle || l.title)}</button>`).join('')}
         </div>
         <div class="card">
           <div class="eyebrow">對應考綱：${esc(active.topic)}</div>
@@ -1664,19 +1962,18 @@
       const rTopics = BANK.topics.filter((t) => r.topics.includes(t.id));
       const ptIds = rTopics.flatMap((t) => t.pointIds);
       const total = ptIds.length || 1;
-      let verified = 0; let learned = 0;
-      for (const id of ptIds) {
-        if (state.pointProgress[id]?.stage >= 2) verified += 1;
-        else if (state.masteredPoints[id]) learned += 1;
-      }
-      const unseen = Math.max(0, ptIds.length - verified - learned);
+      const ms = getMasterySummary(ptIds);
+      const verified = ms.mastered;
+      const learned = ms.pending + ms.learning;
+      const weak = ms.weak;
+      const unseen = ms.unseen;
       return {
-        r, total, count: ptIds.length, verified, learned, unseen,
+        r, total, count: ptIds.length, verified, learned, weak, unseen,
         vPct: Math.round((verified / total) * 100),
         lPct: Math.round((learned / total) * 100)
       };
     });
-    const firstUnfinished = ringStats.find((s) => s.unseen > 0) || ringStats[0];
+    const firstUnfinished = ringStats.find((s) => s.unseen > 0 || s.weak > 0) || ringStats[0];
 
     const causalHtml = rings.length ? `
       <div class="card" style="margin-bottom:10px">
@@ -1691,9 +1988,9 @@
         ${firstUnfinished ? `
           <button type="button" class="primary" style="width:100%;margin:8px 0 10px" data-act="drawer-sprint:${firstUnfinished.r.id}">▶ 照循序漸進順序開刷（從階段 ${firstUnfinished.r.num} 開始）→</button>
         ` : ''}
-        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:8px">🟢 已獨立驗證 · 🟡 初過待驗證 · ⚪ 尚未學習</div>
+        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:8px">🟢 真正掌握 · 🟡 學習中／待驗證 · 🔴 需補強 · ⚪ 尚未學習</div>
         ${ringStats.map((st, idx) => {
-          const { r, count, verified, learned, unseen, vPct, lPct } = st;
+          const { r, count, verified, learned, weak, unseen, vPct, lPct } = st;
           const isCurrentHere = r.id === curRingId || (learned + verified > 0 && idx === ringStats.findIndex((x) => x.learned + x.verified > 0));
           return `
             <div class="causal-ring ${isCurrentHere ? 'is-here' : ''}">
@@ -1711,6 +2008,7 @@
               <div class="causal-ring-meta">
                 <span>🟢 ${verified}</span>
                 <span>🟡 ${learned}</span>
+                ${weak > 0 ? `<span>🔴 ${weak}</span>` : ''}
                 <span>⚪ ${unseen} / 共 ${count} 考點</span>
                 ${r.cases ? `<span class="stage-case-tag">📖 對應故事：${esc(r.cases)}</span>` : ''}
               </div>
@@ -1790,9 +2088,15 @@
       if (state.moodFilter === 'FAV') return state.favPics.includes(g.id);
       return g.mood === state.moodFilter;
     });
+    const tab = state.huaSettingsTab || 'display';
+    const tabs = [
+      { id: 'display', label: '🎨 顯示與聲音' },
+      { id: 'gallery', label: '📷 寫真集' },
+      { id: 'memories', label: '📖 劇情與回憶' },
+      { id: 'backup', label: '📅 考期與備份' }
+    ];
 
-    $('drawer-title').textContent = '華 · 寫真集、語音、顯示與備份';
-    $('drawer-body').innerHTML = `
+    const displayHtml = `
       <div class="card">
         <h2>顯示、語音與省流量設定</h2>
         <div class="choice-list">
@@ -1810,7 +2114,9 @@
         </div>
         <p style="font-size:0.84rem;color:var(--muted);margin-top:6px">桌機快捷鍵：<code>1~4</code>/<code>A~D</code> 作答 · <code>Enter</code> 下一題 · <code>H</code> 提示 · <code>Esc</code> 隱身</p>
       </div>
+    `;
 
+    const galleryHtml = `
       <div class="card">
         <h2>華的 26 張寫真集（輕量縮圖秒開 · ♥ 最愛輪播）</h2>
         <div class="filter-row">
@@ -1832,7 +2138,9 @@
           }).join('')}
         </div>
       </div>
+    `;
 
+    const memoriesHtml = `
       <div class="card">
         <h2>劇情目錄與重播（${unlocked.length}/${MILESTONES.length} 段）</h2>
         ${unlocked.length ? unlocked.map((m) => `
@@ -1842,7 +2150,17 @@
           </div>
         `).join('') : '<p style="color:var(--muted);font-size:0.9rem">累計解完第 5 題即解鎖第 1 段劇情！</p>'}
       </div>
+    `;
 
+    const backupHtml = `
+      <div class="card">
+        <h2>⏳ 目標考試日期設定（離破案倒數）</h2>
+        <p style="font-size:0.88rem;color:var(--muted);margin-top:0">目前設定：<b>${esc(state.examDate || '2027-04-17')}</b>（距離破案還有 <b>${daysUntilExam()}</b> 天）</p>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.92rem">
+          <span>修改日期：</span>
+          <input type="date" id="exam-date-input" value="${esc(state.examDate || '2027-04-17')}" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--ink);font-size:0.95rem">
+        </label>
+      </div>
       <div class="card">
         <h2>存檔備份與還原（.json 或存檔碼）</h2>
         <div class="choice-list">
@@ -1859,7 +2177,15 @@
         </div>
       </div>
     `;
-    $('drawer').showModal();
+
+    $('drawer-title').textContent = '設定 · 顯示、寫真、回憶與備份';
+    $('drawer-body').innerHTML = `
+      <div class="filter-row" role="tablist" aria-label="設定分頁" style="margin-bottom:10px">
+        ${tabs.map((t) => `<button type="button" role="tab" aria-selected="${tab === t.id}" class="filter-chip ${tab === t.id ? 'active' : ''}" data-act="hua-tab:${t.id}">${t.label}</button>`).join('')}
+      </div>
+      ${tab === 'gallery' ? galleryHtml : tab === 'memories' ? memoriesHtml : tab === 'backup' ? backupHtml : displayHtml}
+    `;
+    if (!$('drawer').open) $('drawer').showModal();
   }
 
   // Persistent Shell DOM (P0-3): mount shell ONCE so photo never flashes or loses node identity!
@@ -1903,7 +2229,12 @@
     if (brandEl) brandEl.textContent = state.stealth ? 'iPAS 數據分析筆記' : '數據偵探社';
 
     const root = $('shell-root');
-    if (root) root.classList.toggle('stealth', !!(state.stealth || view.hideStage));
+    if (root) {
+      root.classList.toggle('stealth', !!(state.stealth || view.hideStage));
+      // Dynamic stage sizing (#46): compact portrait in exam/CBT/labs to give content maximum room
+      const isCompact = !state.stealth && (state.tab === 'cbt' || state.tab === 'exam_drill' || state.tab === 'labs');
+      root.classList.toggle('compact-stage', isCompact);
+    }
 
     const gItem = currentGalleryItem(view.picId);
     const castPhoto = !state.stealth && view.castPhoto ? view.castPhoto : null;
@@ -1934,7 +2265,22 @@
     }
 
     if ($('stage-speaker')) $('stage-speaker').textContent = castPhoto ? `${castPhoto.name} · ${castPhoto.role}` : `${view.speaker} · ${gItem.label}`;
-    if ($('stage-text')) $('stage-text').textContent = view.caption;
+    // Eliminate duplicate dialogue caption on VN story views (#40)
+    const stageTextEl = $('stage-text');
+    if (stageTextEl) {
+      const isVnStory = state.tab === 'case1' && state.activeCase !== 'wall' && ['open', 'teach', 'play', 'close'].includes(state.chapterPhase);
+      if (isVnStory) {
+        const moodHints = {
+          open: '📍 現場調查中 · 依右側對話推進劇情',
+          teach: '📖 案前小教室 · 隨時可滑動複習重點',
+          play: '🔎 現場搜證中 · 破解線索累積獨立掌握',
+          close: '📁 案件已整理進偵探社卷宗'
+        };
+        stageTextEl.textContent = moodHints[state.chapterPhase] || '';
+      } else {
+        stageTextEl.textContent = view.caption;
+      }
+    }
     if ($('btn-stage-play') && $('btn-stage-play').dataset) $('btn-stage-play').dataset.act = 'play-once:' + (view.videoKey || 'private');
     if ($('btn-stage-speak') && $('btn-stage-speak').dataset) $('btn-stage-speak').dataset.act = 'speak:' + (view.voiceKey || 'hello');
     if ($('btn-stage-zoom') && $('btn-stage-zoom').dataset) $('btn-stage-zoom').dataset.act = 'photo:' + photoUrl;
@@ -2435,6 +2781,21 @@
     return shuffle(paper.slice(0, 50));
   }
 
+  function startCbtTicker() {
+    stopCbtTimer();
+    if (typeof setInterval !== 'function') return;
+    let ticks = 0;
+    cbtTimerId = setInterval(() => {
+      if (!cbtSession || cbtSession.submitted) { stopCbtTimer(); return; }
+      const remain = cbtSession.durationSec - Math.floor((Date.now() - cbtSession.startedAt) / 1000);
+      const el = $('cbt-timer');
+      if (el) el.textContent = formatCbtClock(remain);
+      ticks += 1;
+      if (ticks % 10 === 0) saveCbtSession();
+      if (remain <= 0) submitCbtExam();
+    }, 1000);
+  }
+
   function startCbtExam(subject) {
     stopCbtTimer();
     const items = buildCbtPaper(subject);
@@ -2449,15 +2810,8 @@
       submitted: false,
       result: null
     };
-    if (typeof setInterval === 'function') {
-      cbtTimerId = setInterval(() => {
-        if (!cbtSession || cbtSession.submitted) { stopCbtTimer(); return; }
-        const remain = cbtSession.durationSec - Math.floor((Date.now() - cbtSession.startedAt) / 1000);
-        const el = $('cbt-timer');
-        if (el) el.textContent = formatCbtClock(remain);
-        if (remain <= 0) submitCbtExam();
-      }, 1000);
-    }
+    saveCbtSession();
+    startCbtTicker();
     state.tab = 'cbt';
     renderStory();
     scrollTop();
@@ -2466,6 +2820,7 @@
   function submitCbtExam() {
     if (!cbtSession || cbtSession.submitted) return;
     stopCbtTimer();
+    clearCbtSession();
     let right = 0;
     const topicMiss = {};
     const missedItems = [];
@@ -2688,8 +3043,9 @@
       if (ok) state.sessionRight += 1;
     }
 
-    state.answeredItems[currentQ.item.id] = { correct: ok, at: now, guess: isGuess };
-    const prev = state.pointProgress[baseId] || { stage: 0, nextReviewAt: 0, lastItemId: null, wrongCount: 0, rightCount: 0, lastAt: 0 };
+    const usedAssist = !!(currentQ.hintOpen || currentQ.highlightKw || currentQ.skillNote || (currentQ.eliminated && currentQ.eliminated.length) || currentQ.usedLearnGate);
+    state.answeredItems[currentQ.item.id] = { correct: ok, at: now, guess: isGuess, assist: usedAssist };
+    const prev = state.pointProgress[baseId] || { stage: 0, nextReviewAt: 0, lastItemId: null, wrongCount: 0, rightCount: 0, assistedRight: 0, indepRight: 0, lastAt: 0 };
 
     if (ok) {
       state.streak += 1;
@@ -2699,20 +3055,30 @@
       prev.lastAt = now;
       prev.lastItemId = currentQ.item.id;
       prev.lastGuess = isGuess;
+      prev.lastAssist = usedAssist;
+      prev.lastWrong = false;
 
       if (isGuess) {
-        prev.stage = Math.max(prev.stage, 1);
+        prev.stage = 0;
         prev.nextReviewAt = now + DAY_MS;
-      } else if (currentQ.isDue || (prev.stage >= 1 && (now - (prev.firstRightAt || now)) >= 5 * DAY_MS)) {
+        if (!state.wrongQueue.includes(baseId)) state.wrongQueue.push(baseId);
+      } else if (usedAssist) {
+        prev.stage = Math.max(prev.stage || 0, 0);
+        prev.assistedRight = (prev.assistedRight || 0) + 1;
+        prev.nextReviewAt = now + 2 * DAY_MS;
+      } else if (currentQ.isDue || (prev.stage >= 1 && ((now - (prev.firstRightAt || now)) >= 5 * DAY_MS || (prev.indepRight || 0) >= 1))) {
         prev.stage = 2;
+        prev.indepRight = (prev.indepRight || 0) + 1;
         prev.nextReviewAt = now + 14 * DAY_MS;
+        state.wrongQueue = state.wrongQueue.filter((id) => id !== baseId);
       } else {
-        prev.stage = Math.max(prev.stage, 1);
+        prev.stage = Math.max(prev.stage || 0, 1);
+        prev.indepRight = (prev.indepRight || 0) + 1;
         prev.firstRightAt = prev.firstRightAt || now;
         prev.nextReviewAt = now + 7 * DAY_MS;
+        state.wrongQueue = state.wrongQueue.filter((id) => id !== baseId);
       }
       state.pointProgress[baseId] = prev;
-      if (!isGuess) state.wrongQueue = state.wrongQueue.filter((id) => id !== baseId);
       currentQ.huaMsg = STREAK_LINES[state.streak] || RIGHT_LINES[state.totalSolved % RIGHT_LINES.length];
 
       if (state.streak > 0 && state.streak % 3 === 0) {
@@ -2726,11 +3092,17 @@
     } else {
       state.streak = 0;
       prev.wrongCount += 1;
+      prev.stage = 0; // Dynamic downgrade (#19)
+      prev.indepRight = 0;
+      prev.firstRightAt = 0;
+      prev.lastWrong = true;
       prev.lastAt = now;
       prev.lastItemId = currentQ.item.id;
       prev.lastGuess = false;
+      prev.lastAssist = usedAssist;
       prev.nextReviewAt = now + DAY_MS;
       state.pointProgress[baseId] = prev;
+      delete state.masteredPoints[baseId];
       if (!state.wrongQueue.includes(baseId)) state.wrongQueue.push(baseId);
       currentQ.huaMsg = WRONG_LINES[state.totalSolved % WRONG_LINES.length];
       sfx('wrong');
@@ -2988,6 +3360,7 @@
     }
     if (cmd === 'reveal-choices' && currentQ) {
       currentQ.lessonRead = true;
+      currentQ.usedLearnGate = true;
       sfx('stamp');
       renderStory(); return;
     }
@@ -3202,9 +3575,28 @@
     }
     if (cmd === 'exam-next') { state.examDrillIdx = (state.examDrillIdx || 0) + 1; state.examDrillPicked = null; saveState(); renderStory(); scrollTop(); return; }
 
+    if (cmd === 'retry-save') {
+      saveState();
+      renderStory();
+      return;
+    }
+    if (cmd === 'open-hua-tab') {
+      state.huaSettingsTab = a || 'display';
+      openHuaDrawer();
+      return;
+    }
     if (cmd === 'go-cbt') {
       state.tab = 'cbt'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop();
       Promise.all([ensureBankLoaded(), ensureExamLoaded()]).then(() => { if (state.tab === 'cbt') renderStory(); });
+      return;
+    }
+    if (cmd === 'cbt-resume') {
+      if (!cbtSession) cbtSession = loadCbtSession();
+      if (cbtSession && !cbtSession.submitted) {
+        cbtSession.startedAt = Date.now();
+        startCbtTicker();
+      }
+      state.tab = 'cbt'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop();
       return;
     }
     if (cmd === 'cbt-start') {
@@ -3213,17 +3605,22 @@
     }
     if (cmd === 'cbt-pick' && cbtSession && !cbtSession.submitted) {
       cbtSession.answers[cbtSession.idx] = Number(a);
+      saveCbtSession();
       renderStory(); return;
     }
     if (cmd === 'cbt-nav' && cbtSession && !cbtSession.submitted) {
       cbtSession.idx = Math.max(0, Math.min(cbtSession.items.length - 1, Number(a)));
+      saveCbtSession();
       renderStory(); scrollTop(); return;
     }
     if (cmd === 'cbt-submit' && cbtSession && !cbtSession.submitted) {
       submitCbtExam(); return;
     }
     if (cmd === 'cbt-exit') {
-      stopCbtTimer(); cbtSession = null; state.tab = 'cbt'; renderStory(); scrollTop(); return;
+      if (cbtSession && !cbtSession.submitted) {
+        if (!confirm('模擬考仍在進行中！要保留進度暫時離開（可從首頁續考），請按「取消」後點底部首頁；按「確定」將放棄本次模考並清除計時。')) return;
+      }
+      stopCbtTimer(); clearCbtSession(); cbtSession = null; state.tab = 'cbt'; renderStory(); scrollTop(); return;
     }
     if (cmd === 'mini-mode') {
       state.miniMode = a;
@@ -3407,9 +3804,30 @@
       return;
     }
 
+    if (cmd === 'hua-tab' && a) {
+      state.huaSettingsTab = a;
+      saveState();
+      openHuaDrawer();
+      return;
+    }
+
+    if (cmd === 'ch1-clue' && a) {
+      state.ch1CluePicked = a;
+      if (a === 'tp' || a === 'fn') {
+        state.ch1ClueFound = true;
+        sfx('ok');
+      } else {
+        sfx('stamp');
+      }
+      saveState();
+      renderStory();
+      return;
+    }
+
     if (cmd === 'reset-all') {
       if (confirm('要清除這台裝置上的所有試玩與連刷紀錄嗎？')) {
         state = freshState(); currentQ = null; sprintCountInSession = 0;
+        clearCbtSession();
         saveState(); $('drawer').close(); renderStory(); scrollTop();
       }
     }
@@ -3421,10 +3839,27 @@
       $('drawer-body').innerHTML = renderMapBody(val);
       const inp = $('map-search');
       if (inp) { inp.focus(); inp.setSelectionRange(val.length, val.length); }
+      return;
+    }
+    if (e.target && e.target.id === 'ch1-threshold-slider') {
+      const val = Number(e.target.value) || 50;
+      state.ch1Threshold = val;
+      const valEl = $('ch1-threshold-val');
+      if (valEl) valEl.textContent = (val / 100).toFixed(2);
+      const liveEl = $('ch1-sim-live');
+      if (liveEl) liveEl.innerHTML = buildCh1SimBodyHTML(val);
+      saveState();
     }
   });
 
   document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'exam-date-input' && e.target.value) {
+      state.examDate = e.target.value;
+      saveState();
+      openHuaDrawer();
+      renderStory();
+      return;
+    }
     if (e.target && e.target.id === 'json-file-input' && e.target.files && e.target.files[0]) {
       const reader = new FileReader();
       reader.onload = () => {
@@ -3464,11 +3899,31 @@
     }
   });
 
-  $('btn-home').onclick = () => { state.tab = 'home'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop(); };
+  $('btn-home').onclick = () => {
+    if (state.tab === 'cbt' && cbtSession && !cbtSession.done) {
+      if (!confirm('模擬考仍在進行中！離開後會自動保存目前作答與剩餘時間，回首頁可隨時續考。確定先暫離考場嗎？')) return;
+      if (cbtTimerId) { clearInterval(cbtTimerId); cbtTimerId = null; }
+      saveCbtSession();
+    }
+    state.tab = 'home'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop();
+  };
   $('btn-hua').onclick = openHuaDrawer;
   if ($('btn-stealth')) $('btn-stealth').onclick = () => { state.stealth = !state.stealth; saveState(); renderStory(); };
   $('drawer-close').onclick = () => $('drawer').close();
   $('photo-close').onclick = () => $('photo-modal').close();
+
+  // Active study time tracker (#21): counts active interaction seconds per day, excludes hidden tab & idle > 90s
+  lastActivityAt = Date.now();
+  const markActive = () => { lastActivityAt = Date.now(); };
+  ['click', 'keydown', 'touchstart', 'input'].forEach((ev) => document.addEventListener(ev, markActive, { passive: true }));
+  setInterval(() => {
+    if (document.hidden) return;
+    if (Date.now() - lastActivityAt > 90000) return;
+    if (!state.studyTimeLog) state.studyTimeLog = {};
+    const tk = todayKey();
+    state.studyTimeLog[tk] = (state.studyTimeLog[tk] || 0) + 15;
+    saveState();
+  }, 15000);
 
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; });
   window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; });
