@@ -762,6 +762,45 @@
     return d ? d.name : id;
   }
 
+  function buildVisualCheatHTML(topicId) {
+    const guide = getMods().CHAPTER_GUIDES?.[topicId];
+    if (!guide) return '';
+    return `
+      <div class="cheat-box">
+        <div class="cheat-title">📊 ${esc(guide.visualTitle || '核心觀念一眼對照')}</div>
+        <div class="cheat-rows">
+          ${(guide.visualRows || []).map(([left, right]) => `
+            <div class="cheat-row">
+              <span class="cheat-key">${esc(left)}</span>
+              <span class="cheat-val">${esc(right)}</span>
+            </div>
+          `).join('')}
+        </div>
+        ${guide.mantra ? `<div class="cheat-mantra">💡 <b>考場口訣：</b>${esc(guide.mantra)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  function buildLearnFirstGateHTML(q) {
+    const guide = getMods().CHAPTER_GUIDES?.[q.topic];
+    return `
+      <div class="learn-gate">
+        <div class="learn-gate-head">
+          <span>🎓 ${state.stealth ? '作答前 10 秒觀念速讀' : '華的作答前 10 秒小提醒（先懂再選，不用盲猜）'}</span>
+        </div>
+        <div class="learn-gate-body">
+          <div class="learn-gate-topic">【${esc(q.name)}】</div>
+          <p style="margin:6px 0 0">${esc(q.lesson)}</p>
+          ${guide?.mantra ? `<div class="cheat-mantra" style="margin-top:8px">💡 <b>口訣：</b>${esc(guide.mantra)}</div>` : ''}
+        </div>
+        <div class="learn-gate-actions">
+          <button type="button" class="primary" style="flex:1" data-act="reveal-choices">✓ 我看懂觀念了，亮出選項考我！ →</button>
+          <button type="button" class="secondary" data-act="toggle-learn-first">切回直接盲測</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderSprintView() {
     if (state.pendingMilestone && !state.stealth) return renderMilestoneView();
     if (state.sessionFinished) return renderSessionDoneView();
