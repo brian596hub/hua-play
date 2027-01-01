@@ -281,6 +281,7 @@
   const MATCH_SETS = [
     {
       title: '組合 1：分類評估與誤差指標',
+      group: 'L224',
       pairs: [
         { term: 'Recall（召回率）', def: '真實異常裡成功抓到多少比例' },
         { term: 'Precision（精確率）', def: '判成異常裡真正是異常的比例' },
@@ -290,6 +291,7 @@
     },
     {
       title: '組合 2：SQL 與資料工程',
+      group: 'L222',
       pairs: [
         { term: 'LEFT JOIN', def: '保留左表全體、未匹配補 NULL' },
         { term: 'HAVING', def: 'GROUP BY 分組聚合後的篩選' },
@@ -299,6 +301,7 @@
     },
     {
       title: '組合 3：統計推論與特徵',
+      group: 'L221',
       pairs: [
         { term: '配對樣本 t 檢定', def: '比較同一批對象的前後差異' },
         { term: '卡方獨立性檢定', def: '檢驗兩個類別變數列聯表關聯' },
@@ -308,11 +311,92 @@
     },
     {
       title: '組合 4：生成式 AI 與資安治理',
+      group: 'L212',
       pairs: [
         { term: 'RAG 檢索增強', def: '查詢外部最新文件並附來源' },
         { term: '間接提示注入', def: '外部文件夾藏惡意指令劫持模型' },
         { term: '假名化', def: '以代碼取代姓名但仍留對照表' },
         { term: '資料漂移 Drift', def: '上線後真實輸入分布改變' }
+      ]
+    },
+    {
+      title: '組合 5：過擬合與模型泛化',
+      group: 'L224',
+      pairs: [
+        { term: '過擬合 Overfitting', def: '訓練集分數超高但驗證集掉漆' },
+        { term: 'L1 正規化 (Lasso)', def: '可把不重要特徵權重壓成 0' },
+        { term: 'L2 正規化 (Ridge)', def: '平滑縮小權重、緩解共線性' },
+        { term: '交叉驗證 (K-Fold)', def: '輪流當驗證集以穩定評估泛化' }
+      ]
+    },
+    {
+      title: '組合 6：不平衡與排序曲線',
+      group: 'L224',
+      pairs: [
+        { term: 'PR 曲線', def: '極度不平衡時聚焦少數正類表現' },
+        { term: 'ROC / AUC', def: '衡量不同門檻下正負樣本排序力' },
+        { term: 'SMOTE', def: '合成少數類新樣本改善不平衡' },
+        { term: '目標洩漏 Leakage', def: '訓練特徵混入事後才知道的結果' }
+      ]
+    },
+    {
+      title: '組合 7：假設檢定與實驗設計',
+      group: 'L221',
+      pairs: [
+        { term: '型一錯誤 (α)', def: '其實沒差卻誤判有顯著差異（假陽性）' },
+        { term: '型二錯誤 (β)', def: '其實有差卻沒檢出來（漏報）' },
+        { term: '效應量 Effect Size', def: '衡量差異在實務上到底大不大' },
+        { term: 'VIF 膨脹因子', def: '診斷迴歸自變數間的多重共線性' }
+      ]
+    },
+    {
+      title: '組合 8：SQL 進階與資料架構',
+      group: 'L222',
+      pairs: [
+        { term: 'Window Function', def: '不壓縮列數即可算排名與累計' },
+        { term: 'ETL vs ELT', def: '前者先轉換再入庫、後者先入湖再轉' },
+        { term: '資料倉儲 (DW)', def: '結構化整合、面向主題的分析資料庫' },
+        { term: '資料湖 (Data Lake)', def: '低成本存放原始多元格式大量資料' }
+      ]
+    },
+    {
+      title: '組合 9：非監督與文本探勘',
+      group: 'L223',
+      pairs: [
+        { term: 'PCA 主成分分析', def: '以正交線性組合壓縮維度保留變異' },
+        { term: '輪廓係數 Silhouette', def: '評估分群內聚度與群間分離度' },
+        { term: 'TF-IDF', def: '降低跨文件常見詞權重、凸顯關鍵詞' },
+        { term: 'Embedding 嵌入', def: '將語意相近文本映射到相近向量' }
+      ]
+    },
+    {
+      title: '組合 10：機器學習演算法家族',
+      group: 'L211',
+      pairs: [
+        { term: 'Bagging (隨機森林)', def: '平行抽樣多棵樹平均、主要降變異' },
+        { term: 'Boosting (XGBoost)', def: '序列修正前棵殘差、主要降偏差' },
+        { term: 'K-Means 分群', def: '需先指定 K 值且對離群值敏感' },
+        { term: '邏輯斯迴歸', def: '輸出 0~1 機率值的二元分類模型' }
+      ]
+    },
+    {
+      title: '組合 11：MLOps 與模型維運',
+      group: 'L213',
+      pairs: [
+        { term: '概念漂移 Concept Drift', def: '輸入相同但對應的真實規律改變' },
+        { term: '金絲雀發布 Canary', def: '先導小比例真實流量觀察再全量' },
+        { term: '不可變 Digest', def: '鎖定容器映像檔雜湊值確保可重現' },
+        { term: 'SHAP / LIME', def: '解釋個別預測受哪些特徵正向或負向影響' }
+      ]
+    },
+    {
+      title: '組合 12：AI 治理與法遵實務',
+      group: 'L212',
+      pairs: [
+        { term: 'Human-in-the-loop', def: '高風險決策保留人工覆核與否決權' },
+        { term: '代理變數 Proxy Bias', def: '刪掉性別欄仍靠郵遞區號間接歧視' },
+        { term: '幻覺 Hallucination', def: 'LLM 自信捏造不存在事實或引用' },
+        { term: '最小權限原則', def: '僅授予 AI 代理完成任務所需最低存取權' }
       ]
     }
   ];

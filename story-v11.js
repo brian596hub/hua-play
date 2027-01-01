@@ -269,6 +269,8 @@
       matchSetIdx: 0,
       matchSelTerm: null,
       matchDone: [],
+      matchNeedsStudy: {},
+      matchLastErr: null,
       caseProgress: {},
       case1Step: 0,
       case1Done: false,
@@ -279,6 +281,8 @@
       examDrillFilter: 'ALL',
       examDrillIdx: 0,
       examDrillPicked: null,
+      examDrillWeak: {},
+      examDrillGuessFlag: false,
       cbtHistory: []
     };
   }
@@ -549,9 +553,9 @@
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap">
           <h2 style="margin:0">本週溫柔學習足跡</h2>
-          <small style="color:var(--muted);font-size:11.5px">本週 ${weekTotal} 題 · 今 ${todayCount} 題 · 打卡 ${activeDays}/7 天</small>
+          <small style="color:var(--muted);font-size:0.84rem">本週 ${weekTotal} 題 · 今 ${todayCount} 題 · 打卡 ${activeDays}/7 天</small>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">每天只要解 1 題即點亮打卡，幫你穩住備考節奏（中斷不扣分）</div>
+        <div style="font-size:0.84rem;color:var(--muted);margin-top:3px">每天只要解 1 題即點亮打卡，幫你穩住備考節奏（中斷不扣分）</div>
         <div class="weekly-strip" aria-label="近七日答題紀錄">
           ${days.map((d) => {
             const h = d.cnt ? Math.max(24, Math.round((d.cnt / maxVal) * 100)) : 6;
@@ -616,8 +620,8 @@
             <small>202 考點 · ${BANK.totalItems} 道變式題${!state.stealth && nextMilestone ? ` · 再 ${remainToNext} 題解鎖《${esc(nextMilestone.title)}》` : ''}</small>
           </button>
           <div style="display:flex;gap:6px">
-            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:12.5px;border-color:var(--gold)" data-act="go-exam-drill">🔥 中級複合＋Python 特訓 (40題)</button>
-            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:12.5px;border-color:var(--teal)" data-act="go-cbt">⏱ CBT 模擬考場 (50題/90分)</button>
+            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:0.9rem;border-color:var(--gold)" data-act="go-exam-drill">🔥 中級複合＋Python 特訓 (40題)</button>
+            <button type="button" class="secondary" style="flex:1;min-height:40px;padding:6px 8px;font-size:0.9rem;border-color:var(--teal)" data-act="go-cbt">⏱ CBT 模擬考場 (50題/90分)</button>
           </div>
           <div class="quick-session-row" aria-label="上班族碎片時間模式">
             <button type="button" class="quick-session-btn" data-act="go-sprint:ALL:5"><b>5 分鐘</b><small>5 題</small></button>
@@ -626,13 +630,13 @@
             <button type="button" class="quick-session-btn" data-act="go-sprint:WEAK:5"><b>弱點急救</b><small>${wrongCount} 待補</small></button>
           </div>
           <div style="display:flex;gap:6px">
-            ${!state.stealth ? `<button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:12.5px" data-act="go-chat">💬 華的私訊${unreadChatCount() > 0 ? `<span class="badge-dot">${unreadChatCount()}</span>` : ''}</button>` : ''}
-            <button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:12.5px" data-act="go-mini">🎮 30 秒小遊戲（快篩／連連看）</button>
+            ${!state.stealth ? `<button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:0.9rem" data-act="go-chat">💬 華的私訊${unreadChatCount() > 0 ? `<span class="badge-dot">${unreadChatCount()}</span>` : ''}</button>` : ''}
+            <button type="button" class="secondary" style="flex:1;min-height:38px;padding:6px 8px;font-size:0.9rem" data-act="go-mini">🎮 30 秒小遊戲（快篩／連連看）</button>
           </div>
           ${dueCount > 0 || favCount > 0 ? `
             <div style="display:flex;gap:6px">
-              ${dueCount > 0 ? `<button type="button" class="secondary" style="flex:1;min-height:36px;padding:5px 8px;font-size:12px" data-act="go-sprint:DUE:5">↺ 到期驗證 (${dueCount})</button>` : ''}
-              ${favCount > 0 ? `<button type="button" class="secondary" style="flex:1;min-height:36px;padding:5px 8px;font-size:12px" data-act="go-sprint:FAV:0">★ 口袋收藏 (${favCount})</button>` : ''}
+              ${dueCount > 0 ? `<button type="button" class="secondary" style="flex:1;min-height:36px;padding:5px 8px;font-size:0.9rem" data-act="go-sprint:DUE:5">↺ 到期驗證 (${dueCount})</button>` : ''}
+              ${favCount > 0 ? `<button type="button" class="secondary" style="flex:1;min-height:36px;padding:5px 8px;font-size:0.9rem" data-act="go-sprint:FAV:0">★ 口袋收藏 (${favCount})</button>` : ''}
             </div>
           ` : ''}
         </div>
@@ -919,7 +923,7 @@
                   return `
                     <div class="base-item ${unlocked ? 'unlocked' : 'locked'}">
                       <b>${it.icon} ${esc(it.name)}</b>
-                      <div style="font-size:11px;color:var(--muted);margin-top:2px">${unlocked ? esc(it.desc) : `累計解題 ${it.unlockSolved} 題解鎖`}</div>
+                      <div style="font-size:0.84rem;color:var(--muted);margin-top:2px">${unlocked ? esc(it.desc) : `累計解題 ${it.unlockSolved} 題解鎖`}</div>
                       ${unlocked && it.voice ? `<button type="button" class="mini-pill on" style="margin-top:5px" data-act="speak:${it.voice}">🔊 聽彩蛋語音</button>` : ''}
                     </div>
                   `;
@@ -982,7 +986,7 @@
               return `
                 <button type="button" class="spot-line ${cls}" data-act="spot-tap:${caseObj.id}:${ln.id}">
                   <div>${esc(ln.text)}</div>
-                  ${hit ? `<div class="stamp-badge">${ln.lie ? '🔍 破綻鎖定！' : '✓ 這句沒問題'}</div><div style="font-size:12px;margin-top:4px;color:var(--ink)">${esc(ln.note)}</div>` : ''}
+                  ${hit ? `<div class="stamp-badge">${ln.lie ? '🔍 破綻鎖定！' : '✓ 這句沒問題'}</div><div style="font-size:0.9rem;margin-top:4px;color:var(--ink)">${esc(ln.note)}</div>` : ''}
                 </button>
               `;
             }).join('')}
@@ -1010,7 +1014,7 @@
           ${chapterStripHtml}
           <h1 class="scene-title">${esc(boss.title)}</h1>
           <div class="card">
-            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted)">
+            <div style="display:flex;justify-content:space-between;font-size:0.9rem;color:var(--muted)">
               <span>對手：<b>${esc(boss.boss)}</b></span>
               <span>對方氣勢：<b>${hpPct}%</b></span>
             </div>
@@ -1254,7 +1258,7 @@
           <h2>搜尋結果（${hits.length} 個考點）</h2>
           ${hits.length ? hits.map((it) => `
             <div class="subtopic-row">
-              <div><b>${esc(it.topic)} · ${esc(it.name)}</b><div style="font-size:11.5px;color:var(--muted)">${esc(it.lesson)}</div></div>
+              <div><b>${esc(it.topic)} · ${esc(it.name)}</b><div style="font-size:0.84rem;color:var(--muted)">${esc(it.lesson)}</div></div>
               <button type="button" data-act="drawer-point:${esc(it.baseId)}">直接考</button>
             </div>
           `).join('') : '<p style="color:var(--muted)">找不到相符關鍵字，試試「混淆矩陣」、「SQL」、「RAG」。</p>'}
@@ -1318,7 +1322,7 @@
           <h2 style="margin:0">🔗 5 環因果全景地圖</h2>
           <span class="pill" style="margin:0">只考這 5 環・22 主題・202 考點（不考 L23）</span>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">綠＝7 天獨立驗證通過 · 黃＝初過待 7 天驗證 · 灰＝尚未學習</div>
+        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:8px">綠＝7 天獨立驗證通過 · 黃＝初過待 7 天驗證 · 灰＝尚未學習</div>
         ${rings.map((r) => {
           const rTopics = BANK.topics.filter((t) => r.topics.includes(t.id));
           const ptIds = rTopics.flatMap((t) => t.pointIds);
@@ -1359,12 +1363,12 @@
     const checklistHtml = `
       <div class="card" style="margin-bottom:10px">
         <h2 style="margin:0 0 6px">📋 考前 3 步通關檢核卡</h2>
-        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">把這 3 件真考門檻打勾，進 2027 年 4 月考場最有底氣：</div>
+        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:8px">把這 3 件真考門檻打勾，進 2027 年 4 月考場最有底氣：</div>
         <button type="button" class="check-row ${chk.brochure ? 'done' : ''}" data-act="toggle-check:brochure">
           <span>${chk.brochure ? '☑' : '☐'}</span>
           <span><b>1. 核對當期官方簡章與命題範圍</b><small>報考前至 iPAS 官網確認 116 年度 L21／L22 是否有增修條目</small></span>
         </button>
-        <div style="margin:-2px 0 8px 26px;font-size:12px"><a href="https://www.ipas.org.tw" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline">前往 iPAS 官方網站（ipas.org.tw）↗</a></div>
+        <div style="margin:-2px 0 8px 26px;font-size:0.9rem"><a href="https://www.ipas.org.tw" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline">前往 iPAS 官方網站（ipas.org.tw）↗</a></div>
         <button type="button" class="check-row ${cbtReady ? 'done' : ''}" data-act="toggle-check:cbt75">
           <span>${cbtReady ? '☑' : '☐'}</span>
           <span><b>2. 手機 CBT 雙科模擬考皆達 ≥ 75 分</b><small>目前最高：L21 ${bestL21 || '—'} 分 · L22 ${bestL22 || '—'} 分（70 及格，75 分為安全綠燈）</small></span>
@@ -1383,7 +1387,7 @@
         <div class="map-radar-wrap">${buildRadarSVG(distData)}</div>
         <div>
           <span class="map-rank-badge">${rank}</span>
-          <div class="map-hero-pct">${mastered} <small style="font-size:13px;font-weight:600;color:var(--muted)">/ ${totalPts} 考點 (${pct}%)</small></div>
+          <div class="map-hero-pct">${mastered} <small style="font-size:0.95rem;font-weight:600;color:var(--muted)">/ ${totalPts} 考點 (${pct}%)</small></div>
           <div class="map-hero-sub">已點亮 <b>${litCount} / 7</b> 大知識區域 · 點任一區域立即開刷或展開 22 個子主題</div>
           <div class="map-bar-track"><div class="map-bar-fill" style="width:${Math.max(pct, mastered > 0 ? 3 : 0)}%"></div></div>
         </div>
@@ -1439,7 +1443,7 @@
           <button type="button" class="filter-chip ${state.fontSize === 'lg' ? 'active' : ''}" data-act="set-font:lg">字：大</button>
           <button type="button" class="filter-chip ${state.fontSize === 'xl' ? 'active' : ''}" data-act="set-font:xl">字：超大</button>
         </div>
-        <p style="font-size:11.5px;color:var(--muted);margin-top:6px">桌機快捷鍵：<code>1~4</code>/<code>A~D</code> 作答 · <code>Enter</code> 下一題 · <code>H</code> 提示 · <code>Esc</code> 隱身</p>
+        <p style="font-size:0.84rem;color:var(--muted);margin-top:6px">桌機快捷鍵：<code>1~4</code>/<code>A~D</code> 作答 · <code>Enter</code> 下一題 · <code>H</code> 提示 · <code>Esc</code> 隱身</p>
       </div>
 
       <div class="card">
@@ -1471,7 +1475,7 @@
             <div><b>${esc(m.title)}</b><small>${esc(m.stage)} · 第 ${m.at} 題</small></div>
             <button type="button" data-act="replay-ms:${m.at}">重溫</button>
           </div>
-        `).join('') : '<p style="color:var(--muted);font-size:12.5px">累計解完第 5 題即解鎖第 1 段劇情！</p>'}
+        `).join('') : '<p style="color:var(--muted);font-size:0.9rem">累計解完第 5 題即解鎖第 1 段劇情！</p>'}
       </div>
 
       <div class="card">
@@ -1675,10 +1679,10 @@
           <div class="eyebrow">💬 華的偵探社私訊 · ${esc(active.time)}</div>
           <h2 style="margin-bottom:6px">${esc(active.title)}</h2>
           <div class="chat-stream">
-            ${active.huaMsgs.map((m) => `<div class="chat-bubble hua"><b style="color:var(--gold);font-size:11.5px">華</b><br>${esc(m)}</div>`).join('')}
+            ${active.huaMsgs.map((m) => `<div class="chat-bubble hua"><b style="color:var(--gold);font-size:0.84rem">華</b><br>${esc(m)}</div>`).join('')}
             ${pickedIdx !== undefined ? `
               <div class="chat-bubble me">${esc(active.replies[pickedIdx].label)}</div>
-              <div class="chat-bubble hua"><b style="color:var(--gold);font-size:11.5px">華</b><br>${esc(active.replies[pickedIdx].huaReply)}</div>
+              <div class="chat-bubble hua"><b style="color:var(--gold);font-size:0.84rem">華</b><br>${esc(active.replies[pickedIdx].huaReply)}</div>
             ` : ''}
           </div>
           ${pickedIdx === undefined ? `
@@ -1715,27 +1719,30 @@
     const allCards = getSwipeDeck(g, false);
     const weakCards = getSwipeDeck(g, true);
     const studyMap = state.swipeNeedsStudy || {};
+    const matchWeakMap = state.matchNeedsStudy || {};
+    const weakTerms = Object.values(matchWeakMap);
+    const totalWeakMini = weakCards.length + weakTerms.length;
     const reasonLabel = { guess: '用猜的', unsure: '不確定', wrong: '答錯', manual: '待加強' };
 
     const modeTabs = `
       <div class="filter-row">
         <button type="button" class="filter-chip ${state.miniMode === 'swipe' ? 'active' : ''}" data-act="mini-mode:swipe">⚡ 真假快篩 (${allCards.length}題)</button>
-        <button type="button" class="filter-chip ${state.miniMode === 'review' || state.miniMode === 'swipe-weak' ? 'active' : ''}" data-act="mini-mode:review">📌 待加強 (${weakCards.length})</button>
-        <button type="button" class="filter-chip ${state.miniMode === 'match' ? 'active' : ''}" data-act="mini-mode:match">🧩 名詞連連看</button>
+        <button type="button" class="filter-chip ${state.miniMode === 'match' ? 'active' : ''}" data-act="mini-mode:match">🧩 名詞連連看 (${g.MATCH_SETS.length}組)</button>
+        <button type="button" class="filter-chip ${state.miniMode === 'review' || state.miniMode === 'swipe-weak' ? 'active' : ''}" data-act="mini-mode:review">📌 待加強 (${totalWeakMini})</button>
       </div>
     `;
 
     if (state.miniMode === 'review') {
       return {
         picId: 'g11', videoKey: 'lesson', voiceKey: 'hello',
-        speaker: `華 · 快篩待加強清單（${weakCards.length} 張）`,
-        caption: weakCards.length ? '「把用猜的或不熟的卡片集中複習，練熟就移出清單！」' : '「目前待加強清單是空的！刷快篩時點『用猜的』或『不確定』就會自動收錄進來。」',
+        speaker: `華 · 小遊戲待加強清單（${totalWeakMini} 筆）`,
+        caption: totalWeakMini ? '「把配錯、猜對或不熟的觀念集中複習，練熟就移出清單！」' : '「目前待加強清單是空的！做快篩卡或連連看只要答錯、用猜的或手動標記，都會自動收錄在這裡。」',
         html: `
           ${modeTabs}
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-              <h2 style="margin:0">📌 待加強學習清單（${weakCards.length} 張）</h2>
-              ${weakCards.length ? '<button type="button" class="primary" style="min-height:34px;padding:4px 12px;font-size:12.5px" data-act="mini-mode:swipe-weak">⚡ 專刷這幾張 →</button>' : ''}
+              <h2 style="margin:0">📌 真假快篩待加強（${weakCards.length} 張）</h2>
+              ${weakCards.length ? '<button type="button" class="primary" style="min-height:36px;padding:4px 12px" data-act="mini-mode:swipe-weak">⚡ 專刷這幾張 →</button>' : ''}
             </div>
             ${weakCards.length ? weakCards.map((c) => {
               const info = studyMap[c.id] || {};
@@ -1750,14 +1757,30 @@
                     </div>
                   </div>
                   <div style="font-weight:700;margin-bottom:4px">${esc(c.q)}</div>
-                  <div style="font-size:13px;color:var(--muted)">${esc(c.why)}</div>
+                  <div style="color:var(--muted)">${esc(c.why)}</div>
                 </div>
               `;
-            }).join('') : '<p style="color:var(--muted)">目前還沒有標記的卡片。做快篩卡時只要答錯、點「？用猜的」或「🤷 不確定」，都會自動收錄在這裡讓你集中補強！</p>'}
+            }).join('') : '<p style="color:var(--muted)">目前沒有待加強快篩卡。</p>'}
+          </div>
+          <div class="card">
+            <h2 style="margin-top:0">🧩 名詞連連看待加強（${weakTerms.length} 個術語）</h2>
+            ${weakTerms.length ? weakTerms.map((t) => `
+              <div class="evidence-box" style="margin:8px 0">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+                  <span class="q-point-tag">${esc(t.group || 'iPAS')} · ${t.misses ? `配錯 ${t.misses} 次` : '手動標記'}</span>
+                  <div style="display:flex;gap:5px">
+                    ${t.group ? `<button type="button" class="mini-pill" data-act="go-sprint:${esc(t.group)}:0">練 ${esc(t.group)} 四選一</button>` : ''}
+                    <button type="button" class="mini-pill teal-on" data-act="match-unmark:${esc(t.term)}">✓ 已學會移出</button>
+                  </div>
+                </div>
+                <div style="font-weight:800;margin-bottom:2px">${esc(t.term)}</div>
+                <div style="color:var(--muted)">${esc(t.def)}</div>
+              </div>
+            `).join('') : '<p style="color:var(--muted)">目前沒有待加強名詞。在連連看配錯或手動標記不熟的術語，都會自動收錄在這裡！</p>'}
           </div>
           <div class="sticky-next">
             <button type="button" class="primary" data-act="mini-mode:swipe">回到真假快篩 (${allCards.length} 題) →</button>
-            <button type="button" class="secondary" data-act="go-sprint:WEAK:0">去四選一弱點急救</button>
+            <button type="button" class="secondary" data-act="mini-mode:match">回名詞連連看 (${g.MATCH_SETS.length} 組)</button>
           </div>
         `
       };
@@ -1772,24 +1795,36 @@
       const defOrder = [2, 0, 3, 1].filter((i) => i < curSet.pairs.length);
       return {
         picId: 'g11', videoKey: 'lesson', voiceKey: allDone ? 'streak' : 'hello',
-        speaker: `華 · 名詞連連看（${done.length}/${curSet.pairs.length}）`,
-        caption: allDone ? '「全數秒配成功！這手感超棒！」' : '「先點左邊術語，再點右邊白話解釋把它消掉！」',
+        speaker: `華 · 名詞連連看（第 ${setIdx + 1}/${sets.length} 組）`,
+        caption: allDone ? '「全數秒配成功！有猜到的詞也可以順手標記待加強喔！」' : '「先點左邊術語，再點右邊白話解釋把它消掉！配錯會自動記進待加強。」',
         html: `
           ${modeTabs}
           <div class="card">
-            <div class="eyebrow">${esc(curSet.title)}（已配對 ${done.length}/${curSet.pairs.length}）</div>
+            <div class="eyebrow">第 ${setIdx + 1} / ${sets.length} 組 · ${esc(curSet.title)}（已配對 ${done.length}/${curSet.pairs.length}）</div>
+            ${state.matchLastErr ? `<div class="feedback warn" style="margin-bottom:8px"><b>✕ 配對不符（已自動記進「待加強」清單）</b><div>${esc(state.matchLastErr)}</div></div>` : ''}
             <div class="match-grid">
-              <div style="display:grid;gap:6px">
+              <div style="display:grid;gap:8px">
                 ${curSet.pairs.map((p, i) => `<button type="button" class="match-btn ${done.includes(i) ? 'matched' : state.matchSelTerm === i ? 'sel' : ''}" ${done.includes(i) ? 'disabled' : `data-act="match-term:${i}"`}>${esc(p.term)}</button>`).join('')}
               </div>
-              <div style="display:grid;gap:6px">
+              <div style="display:grid;gap:8px">
                 ${defOrder.map((origI) => `<button type="button" class="match-btn ${done.includes(origI) ? 'matched' : ''}" ${done.includes(origI) ? 'disabled' : `data-act="match-def:${origI}"`}>${esc(curSet.pairs[origI].def)}</button>`).join('')}
               </div>
             </div>
-            ${allDone ? '<div class="feedback"><b>★ 本組全消完成！</b>點下方按鈕換下一組考點繼續挑戰！</div>' : ''}
+            ${allDone ? `
+              <div class="feedback" style="margin-top:10px">
+                <b>★ 本組全消完成！有哪幾個是剛才用猜的？可點下方直接標記待加強：</b>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                  ${curSet.pairs.map((p, i) => {
+                    const flagged = !!matchWeakMap[p.term];
+                    return `<button type="button" class="mini-pill ${flagged ? 'teal-on' : ''}" data-act="${flagged ? 'match-unmark:' + esc(p.term) : 'match-mark:' + setIdx + ':' + i}">${flagged ? '✓ 已收待加強：' : '📌 標記不熟：'}${esc(p.term)}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
           </div>
           <div class="sticky-next">
-            <button type="button" class="primary" data-act="match-set:${(setIdx + 1) % sets.length}">換下一組連連看 →</button>
+            <button type="button" class="primary" data-act="match-set:${(setIdx + 1) % sets.length}">換下一組連連看（第 ${((setIdx + 1) % sets.length) + 1}/${sets.length} 組）→</button>
+            ${totalWeakMini ? `<button type="button" class="secondary" data-act="mini-mode:review">📌 看待加強 (${totalWeakMini})</button>` : ''}
             <button type="button" class="secondary" data-act="go-home">回首頁</button>
           </div>
         `
@@ -1846,7 +1881,7 @@
               <button type="button" class="primary" data-act="swipe-ans:true">✓ 正確（說得對）</button>
               <button type="button" class="secondary" style="border-color:var(--warn);color:var(--warn)" data-act="swipe-ans:false">✕ 陷阱（說謊！）</button>
             </div>
-            <button type="button" class="secondary" style="width:100%;margin-top:7px;min-height:36px;padding:6px 10px;font-size:13px" data-act="swipe-ans:unsure">🤷 我其實不知道，直接看解析（加入待加強）</button>
+            <button type="button" class="secondary" style="width:100%;margin-top:7px;min-height:36px;padding:6px 10px;font-size:0.95rem" data-act="swipe-ans:unsure">🤷 我其實不知道，直接看解析（加入待加強）</button>
           ` : `
             <div class="feedback ${last.ok && !last.unsure ? '' : 'warn'}">
               <b>${last.unsure ? '📌 已收進「待加強」清單！解答：' + (card.ans ? '正確' : '陷阱') : last.ok ? (last.guessed ? '✓ 猜對了！（已收進「待加強」清單）' : '✓ 秒判正確！') : '✕ 差一點踩雷！（已自動收進「待加強」清單）'}</b>
@@ -1878,10 +1913,12 @@
   function getExamDrillPool() {
     const ex = getExam();
     if (!ex) return [];
+    const all = [...(ex.COMPLEX_ITEMS || []), ...(ex.PYTHON_ITEMS || [])];
     const f = state.examDrillFilter || 'ALL';
     if (f === 'COMPLEX') return ex.COMPLEX_ITEMS || [];
     if (f === 'PYTHON') return ex.PYTHON_ITEMS || [];
-    return [...(ex.COMPLEX_ITEMS || []), ...(ex.PYTHON_ITEMS || [])];
+    if (f === 'WEAK') return all.filter((it) => (state.examDrillWeak || {})[it.id]);
+    return all;
   }
 
   function renderExamDrillView() {
@@ -1889,14 +1926,38 @@
     if (!ex) {
       return { picId: 'g11', videoKey: 'lesson', voiceKey: 'hello', speaker: '華 · 中級實戰特訓', caption: '「正在載入 40 道中級複合＋Python 程式特訓題…」', html: '<div class="card"><p>載入中級實戰特訓題庫中…</p></div>' };
     }
+    const weakMap = state.examDrillWeak || {};
+    const weakCnt = Object.keys(weakMap).length;
     const pool = getExamDrillPool();
-    const idx = (state.examDrillIdx || 0) % Math.max(1, pool.length);
+    const filterRowHtml = `
+      <div class="filter-row">
+        <button type="button" class="filter-chip ${state.examDrillFilter === 'ALL' ? 'active' : ''}" data-act="exam-filter:ALL">全部 40 題</button>
+        <button type="button" class="filter-chip ${state.examDrillFilter === 'COMPLEX' ? 'active' : ''}" data-act="exam-filter:COMPLEX">跨 5 環複合 (25)</button>
+        <button type="button" class="filter-chip ${state.examDrillFilter === 'PYTHON' ? 'active' : ''}" data-act="exam-filter:PYTHON">Python 閱讀 (15)</button>
+        <button type="button" class="filter-chip ${state.examDrillFilter === 'WEAK' ? 'active' : ''}" data-act="exam-filter:WEAK">📌 待加強 (${weakCnt})</button>
+      </div>
+    `;
+    if (!pool.length) {
+      return {
+        picId: 'g11', videoKey: 'lesson', voiceKey: 'streak',
+        speaker: '華 · 中級實戰特訓',
+        caption: '「目前待加強特訓題已全部清空！回去挑戰全部 40 題吧！」',
+        html: `
+          <div class="eyebrow">🔥 中級真考實戰特訓 · 待加強清單</div>
+          ${filterRowHtml}
+          <div class="card"><h2>🎉 待加強特訓題目前是空的！</h2><p>在 40 題實戰特訓中只要答錯、點「？用猜的」或手動標記不熟，都會自動收錄在這裡。</p></div>
+          <div class="sticky-next"><button type="button" class="primary" data-act="exam-filter:ALL">回到全部 40 題 →</button></div>
+        `
+      };
+    }
+    const idx = (state.examDrillIdx || 0) % pool.length;
     const it = pool[idx];
     const picked = state.examDrillPicked;
     const isPy = !!it.code;
     const zhouCast = getMods().CAST?.zhou || null;
     const letters = ['A', 'B', 'C', 'D'];
     const ok = picked !== null && picked === it.ans;
+    const isWeak = !!weakMap[it.id];
     return {
       picId: isPy ? 'g18' : 'g11',
       castPhoto: isPy && !state.stealth && zhouCast ? zhouCast : null,
@@ -1905,18 +1966,14 @@
       speaker: isPy ? '周明哲 · Python 程式白話特訓' : '華 · 跨 5 環複合長題特訓',
       caption: picked === null
         ? (isPy ? '「別怕程式碼，我一行一行翻成白話陪你看輸出！」' : '「中級最愛把 2~3 個環節綁在同一題，先找題幹真正的瓶頸！」')
-        : (ok ? '「漂亮！這題就是真考場的節奏，直接拿下！」' : '「差一點踩雷！看下方 5 環掃雷／白話翻譯，下次一定一眼識破。」'),
+        : (ok ? '「漂亮！這題就是真考場的節奏，直接拿下！」' : '「差一點踩雷！已自動收進待加強清單，看下方解析下次一定識破。」'),
       html: `
         <div class="eyebrow">🔥 中級真考實戰特訓 · 第 ${idx + 1} / ${pool.length} 題</div>
-        <div class="filter-row">
-          <button type="button" class="filter-chip ${state.examDrillFilter === 'ALL' ? 'active' : ''}" data-act="exam-filter:ALL">全部 40 題</button>
-          <button type="button" class="filter-chip ${state.examDrillFilter === 'COMPLEX' ? 'active' : ''}" data-act="exam-filter:COMPLEX">跨 5 環複合長題 (25)</button>
-          <button type="button" class="filter-chip ${state.examDrillFilter === 'PYTHON' ? 'active' : ''}" data-act="exam-filter:PYTHON">Python/Pandas 閱讀 (15)</button>
-        </div>
+        ${filterRowHtml}
         <div class="card">
-          <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-            <span class="q-point-tag">${esc(it.rings || (isPy ? 'Python/Pandas 實戰' : '跨環節複合'))}</span>
-            <span style="font-size:11.5px;color:var(--muted)">${esc(it.topic)}</span>
+          <div class="q-tools-row" style="margin-bottom:6px">
+            <span class="q-point-tag">${esc(it.rings || (isPy ? 'Python/Pandas 實戰' : '跨環節複合'))} · ${esc(it.topic)}</span>
+            ${picked === null ? `<button type="button" class="mini-pill ${state.examDrillGuessFlag ? 'teal-on' : ''}" data-act="exam-toggle-guess">？用猜的</button>` : ''}
           </div>
           ${it.code ? `<pre class="lab-code">${esc(it.code)}</pre>` : ''}
           <div class="question-stem">${esc(it.ask)}</div>
@@ -1932,8 +1989,11 @@
           </div>
           ${picked !== null ? `
             <div class="feedback ${ok ? '' : 'warn'}">
-              <b>${ok ? '✓ 命中正解！' : `✕ 正解是 ${letters[it.ans]}`}</b>
+              <b>${ok ? (isWeak ? '✓ 猜對了（已收進「待加強」清單）' : '✓ 命中正解！') : `✕ 正解是 ${letters[it.ans]}（已自動收進「待加強」清單）`}</b>
               <p style="margin:4px 0">${esc(it.why)}</p>
+              <div style="margin-top:8px">
+                <button type="button" class="mini-pill ${isWeak ? 'teal-on' : ''}" data-act="${isWeak ? 'exam-unmark:' + esc(it.id) : 'exam-mark:' + esc(it.id)}">${isWeak ? '✓ 已在待加強（點此移出）' : '📌 其實是猜的，加入待加強'}</button>
+              </div>
               ${it.scanTip ? `<div class="evidence-box" style="margin-top:6px"><b>🧭 5 環掃雷法</b>${esc(it.scanTip)}</div>` : ''}
               ${it.zhouTip ? `<div class="evidence-box" style="margin-top:6px"><b>💻 周明哲白話翻譯</b>${esc(it.zhouTip)}</div>` : ''}
             </div>
@@ -2053,6 +2113,9 @@
         missedItems.push({ num: i + 1, item: it, picked });
         if (it.baseId && !state.wrongQueue.includes(it.baseId)) {
           state.wrongQueue.unshift(it.baseId);
+        } else if (it.id) {
+          if (!state.examDrillWeak) state.examDrillWeak = {};
+          state.examDrillWeak[it.id] = { at: Date.now(), reason: 'wrong' };
         }
       }
     });
@@ -2099,7 +2162,7 @@
             <span class="cbt-timer" id="cbt-timer">⏱ ${formatCbtClock(remain)}</span>
           </div>
           <div class="card" style="margin-top:0">
-            <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">${esc(it.topic)} · 無提示／無支援／交卷才計分</div>
+            <div style="font-size:0.84rem;color:var(--muted);margin-bottom:6px">${esc(it.topic)} · 無提示／無支援／交卷才計分</div>
             ${it.code ? `<pre class="lab-code">${esc(it.code)}</pre>` : ''}
             <div class="question-stem">${esc(it.ask)}</div>
             <div class="choice-list">
@@ -2772,21 +2835,47 @@
       state.swipeGuessFlag = false;
       saveState(); renderStory(); return;
     }
-    if (cmd === 'match-term') { state.matchSelTerm = Number(a); saveState(); renderStory(); return; }
+    if (cmd === 'match-term') { state.matchSelTerm = Number(a); state.matchLastErr = null; saveState(); renderStory(); return; }
     if (cmd === 'match-def') {
       if (state.matchSelTerm === null || state.matchSelTerm === undefined) return;
+      const g = getGames();
+      const sets = g?.MATCH_SETS || [];
+      const curSet = sets[(state.matchSetIdx || 0) % Math.max(1, sets.length)];
       const defIdx = Number(a);
       if (state.matchSelTerm === defIdx) {
         if (!state.matchDone.includes(defIdx)) state.matchDone.push(defIdx);
         state.matchSelTerm = null;
+        state.matchLastErr = null;
         sfx('ok');
       } else {
+        const pair = curSet?.pairs?.[state.matchSelTerm];
+        if (pair) {
+          if (!state.matchNeedsStudy) state.matchNeedsStudy = {};
+          const prev = state.matchNeedsStudy[pair.term] || { term: pair.term, def: pair.def, group: curSet.group || 'iPAS', misses: 0 };
+          state.matchNeedsStudy[pair.term] = { ...prev, misses: (prev.misses || 0) + 1, at: Date.now() };
+          state.matchLastErr = `「${pair.term}」不是那個意思，再想想看！（已收進待加強清單）`;
+        }
         state.matchSelTerm = null;
         sfx('wrong');
       }
       saveState(); renderStory(); return;
     }
-    if (cmd === 'match-set') { state.matchSetIdx = Number(a); state.matchSelTerm = null; state.matchDone = []; saveState(); renderStory(); return; }
+    if (cmd === 'match-mark') {
+      const g = getGames();
+      const curSet = g?.MATCH_SETS?.[Number(a)];
+      const pair = curSet?.pairs?.[Number(b)];
+      if (pair) {
+        if (!state.matchNeedsStudy) state.matchNeedsStudy = {};
+        const prev = state.matchNeedsStudy[pair.term] || { term: pair.term, def: pair.def, group: curSet.group || 'iPAS', misses: 0 };
+        state.matchNeedsStudy[pair.term] = { ...prev, at: Date.now() };
+      }
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'match-unmark' && a) {
+      if (state.matchNeedsStudy) delete state.matchNeedsStudy[a];
+      saveState(); renderStory(); return;
+    }
+    if (cmd === 'match-set') { state.matchSetIdx = Number(a); state.matchSelTerm = null; state.matchDone = []; state.matchLastErr = null; saveState(); renderStory(); return; }
 
     if (cmd === 'open-spot') {
       state.tab = 'case1'; if (state.activeCase === 'wall') state.activeCase = 'case1'; state.chapterPhase = 'spot'; saveState(); renderStory(); scrollTop();
