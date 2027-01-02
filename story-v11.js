@@ -20,6 +20,7 @@
   let labsPromise = null;
   let gamesPromise = null;
   let examPromise = null;
+  let verifyPromise = null;
   let cbtSession = null;
   let cbtTimerId = null;
 
@@ -27,12 +28,14 @@
     if (!data || !Array.isArray(data.q)) return;
     const pts = data.p || {};
     const letters = ['A', 'B', 'C', 'D'];
-    BANK.items = data.q.map(([id, baseId, ask, options, ansIdx, why]) => {
+    BANK.items = data.q.map(([id, baseId, ask, options, ansIdx, why, optNotes, trap]) => {
       const [topic, group, name, lesson] = pts[baseId] || ['', '', '', ''];
       return {
         id, baseId, topic, group, name, lesson, ask, options,
         correct: typeof ansIdx === 'number' ? letters[ansIdx] : ansIdx,
-        why: why || ''
+        why: why || '',
+        optNotes: Array.isArray(optNotes) ? optNotes : null,
+        trap: trap || ''
       };
     });
     BANK.totalItems = BANK.items.length;
@@ -90,6 +93,20 @@
       document.head.appendChild(s);
     });
     return examPromise;
+  }
+
+  function ensureVerifyLoaded() {
+    if (window.PLAY_VERIFY) return Promise.resolve();
+    if (verifyPromise) return verifyPromise;
+    if (typeof document.createElement !== 'function' || !document.head) return Promise.resolve();
+    verifyPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = './play-verify.js';
+      s.onload = () => resolve();
+      s.onerror = () => resolve();
+      document.head.appendChild(s);
+    });
+    return verifyPromise;
   }
 
   const getMods = () => window.PLAY_MODULES || { LABS: [], renderLabOutput: () => '', CAST: {}, CASES_META: [], CHAPTERS_22: [] };
@@ -2999,8 +3016,9 @@
     return `${mm}:${ss}`;
   }
 
-  function buildCbtPaper(subject) {
+  function buildCbtPaper(subject, mode) {
     const ex = getExam() || { COMPLEX_ITEMS: [], PYTHON_ITEMS: [] };
+    const ver = window.PLAY_VERIFY || { VERIFY_L21: [], VERIFY_L22: [] };
     const letters = ['A', 'B', 'C', 'D'];
     const paper = [];
     const seenAsk = new Set();
@@ -3017,24 +3035,44 @@
       }
       return a;
     };
+    const shuffleItemOptions = (v) => {
+      const idxs = shuffle([0, 1, 2, 3].filter((i) => i < (v.options || []).length));
+      const newOpts = idxs.map((i) => v.options[i]);
+      const newAns = idxs.indexOf(v.ans);
+      return {
+        id: v.id, baseId: null, topic: v.topic, code: v.code || null,
+        ask: v.ask, options: newOpts, ans: newAns >= 0 ? newAns : 0,
+        why: v.why, tag: '🛡️ 獨立新題 · ' + (v.tag || v.topic), fresh: true, independent: true
+      };
+    };
+
+    const verifyPool = subject === 'L22' ? (ver.VERIFY_L22 || []) : (ver.VERIFY_L21 || []);
+    for (const v of shuffle(verifyPool)) {
+      pushItem(shuffleItemOptions(v));
+    }
+
+    // 100% Independent Verification Mode: strictly isolated 25 brand-new questions (#05)
+    if (mode === 'verify') {
+      return shuffle(paper.slice(0, 25));
+    }
 
     if (subject === 'L22') {
-      // ~25% (12 items) Python/Pandas code-reading items + ~8 L22 complex items + 30 non-sealed L22 bank items
+      // L22 CBT 50: 25 independent + 12 Python + 8 complex + 5 unseen bank = 90% strictly independent!
       for (const p of shuffle(ex.PYTHON_ITEMS || []).slice(0, 12)) {
-        pushItem({ id: p.id, baseId: null, topic: p.topic, code: p.code, ask: p.ask, options: p.options, ans: p.ans, why: p.why, tag: 'Python 程式閱讀' });
+        pushItem({ id: p.id, baseId: null, topic: p.topic, code: p.code, ask: p.ask, options: p.options, ans: p.ans, why: p.why, tag: 'Python 程式閱讀', independent: true });
       }
       for (const c of shuffle((ex.COMPLEX_ITEMS || []).filter((x) => x.topic.startsWith('L22'))).slice(0, 8)) {
-        pushItem({ id: c.id, baseId: null, topic: c.topic, code: null, ask: c.ask, options: c.options, ans: c.ans, why: c.why, tag: c.rings || '跨環複合' });
+        pushItem({ id: c.id, baseId: null, topic: c.topic, code: null, ask: c.ask, options: c.options, ans: c.ans, why: c.why, tag: c.rings || '跨環複合', independent: true });
       }
     } else {
-      // L21: ~10 L21 complex items + 40 non-sealed L21 bank items
+      // L21 CBT 50: 25 independent + 10 complex + 15 unseen bank = 70% strictly independent!
       for (const c of shuffle((ex.COMPLEX_ITEMS || []).filter((x) => x.topic.startsWith('L21'))).slice(0, 10)) {
-        pushItem({ id: c.id, baseId: null, topic: c.topic, code: null, ask: c.ask, options: c.options, ans: c.ans, why: c.why, tag: c.rings || '跨環複合' });
+        pushItem({ id: c.id, baseId: null, topic: c.topic, code: null, ask: c.ask, options: c.options, ans: c.ans, why: c.why, tag: c.rings || '跨環複合', independent: true });
       }
     }
 
     const bankItems = BANK.items.filter((q) => q.group.startsWith(subject));
-    // Prioritize unseen variants & scenario/application stems so CBT avoids repeating daily drills (#05, #06)
+    // Prioritize unseen variants so remaining slots avoid repeating daily drills (#05, #06)
     const unseenBank = shuffle(bankItems.filter((q) => !state.answeredItems[q.id]));
     const seenBank = shuffle(bankItems.filter((q) => !!state.answeredItems[q.id]));
     const bankPool = [...unseenBank, ...seenBank];
@@ -3061,7 +3099,7 @@
     if (id.includes('complex') || id.includes('py') || q.code || /同時|綜合|兼顧|跨/.test(ask)) {
       return { label: '跨考點整合', cls: 'diff-4' };
     }
-    if (id.startsWith('ch1-case') || ask.length >= 55 || /現場|案例|情境|若.*則|假設|報表|模型/.test(ask)) {
+    if (id.startsWith('ch1-case') || id.startsWith('ch2-case') || id.startsWith('ch3-case') || id.startsWith('ver-') || ask.length >= 55 || /現場|案例|情境|若.*則|假設|報表|模型/.test(ask)) {
       return { label: '情境分析', cls: 'diff-3' };
     }
     if (/[0-9%÷×=]|比較|差別|為何|應該|優先|最適合/.test(ask)) {
@@ -3085,17 +3123,18 @@
     }, 1000);
   }
 
-  function startCbtExam(subject) {
+  function startCbtExam(subject, mode) {
     stopCbtTimer();
-    const items = buildCbtPaper(subject);
+    const items = buildCbtPaper(subject, mode);
     if (!items.length) return;
     cbtSession = {
       subject,
+      mode: mode || 'full',
       items,
       answers: {},
       idx: 0,
       startedAt: Date.now(),
-      durationSec: 5400,
+      durationSec: mode === 'verify' ? 2700 : 5400,
       submitted: false,
       result: null
     };
@@ -3273,11 +3312,19 @@
         <div class="hero-actions" style="margin-top:8px">
           <button type="button" class="hero-btn primary" data-act="cbt-start:L21">
             <b>⏱ 開始 L21 模擬考（50 題・90 分鐘）</b>
-            <small>人工智慧技術應用與規劃（含 10 題跨環複合長題＋40 題實戰題）</small>
+            <small>含 25 題獨立新題＋10 題跨環複合長題＋15 題未做變式（70% 獨立防背題）</small>
           </button>
           <button type="button" class="hero-btn" data-act="cbt-start:L22">
-            <b>⏱ 開始 L22 模擬考（50 題・90 分鐘・含 ~25% Python）</b>
-            <small>大數據處理分析與應用（含 12 題 Python/Pandas 程式閱讀＋8 題跨環長題＋30 題實戰題）</small>
+            <b>⏱ 開始 L22 模擬考（50 題・90 分鐘・含 Python）</b>
+            <small>含 25 題獨立新題＋12 題 Python 閱讀＋8 題跨環長題（90% 獨立防背題）</small>
+          </button>
+          <button type="button" class="hero-btn" data-act="cbt-start:L21:verify">
+            <b>🛡️ L21 獨立能力盲測（25 題・45 分鐘）</b>
+            <small>100% 獨立專屬驗證題庫，絕不出現在日常連刷或故事模式</small>
+          </button>
+          <button type="button" class="hero-btn" data-act="cbt-start:L22:verify">
+            <b>🛡️ L22 獨立能力盲測（25 題・45 分鐘）</b>
+            <small>100% 獨立專屬驗證題庫，涵蓋統計、SQL、ETL、特徵與隱私治理</small>
           </button>
         </div>
         ${hist.length ? `
@@ -3878,7 +3925,7 @@
     }
     if (cmd === 'go-cbt') {
       state.tab = 'cbt'; state.pendingMilestone = null; saveState(); renderStory(); scrollTop();
-      Promise.all([ensureBankLoaded(), ensureExamLoaded()]).then(() => { if (state.tab === 'cbt') renderStory(); });
+      Promise.all([ensureBankLoaded(), ensureExamLoaded(), ensureVerifyLoaded()]).then(() => { if (state.tab === 'cbt') renderStory(); });
       return;
     }
     if (cmd === 'cbt-resume') {
@@ -3891,7 +3938,7 @@
       return;
     }
     if (cmd === 'cbt-start') {
-      Promise.all([ensureBankLoaded(), ensureExamLoaded()]).then(() => startCbtExam(a));
+      Promise.all([ensureBankLoaded(), ensureExamLoaded(), ensureVerifyLoaded()]).then(() => startCbtExam(a, b));
       return;
     }
     if (cmd === 'cbt-pick' && cbtSession && !cbtSession.submitted) {
