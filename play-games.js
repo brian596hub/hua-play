@@ -198,6 +198,10 @@
       replies: [
         { label: '「你泡的咖啡我每天都想喝。」', huaReply: '那我得每天早起十分鐘等你報到，不准放我鴿子喔。' },
         { label: '「好！趁頭腦清楚先來刷一組！」', huaReply: '我最喜歡你說幹就幹的樣子。走，我在偵探社等你。' }
+      ],
+      followUps: [
+        { label: '「今天先從哪一塊切入最有效率？」', huaReply: '先看首頁的「今日最佳任務」就對了！我已經照你的弱點跟倒數天數排好順序。' },
+        { label: '「話說你今天穿這件襯衫很好看。」', huaReply: '……一大早就誇我，等一下我講解統計怕會分心喔。快來坐吧，搭檔。' }
       ]
     },
     {
@@ -206,6 +210,10 @@
       replies: [
         { label: '「那我要看你圍裙煮菜的樣子。」', huaReply: '……你這樣說，我怕我會不小心把蛋餅煎焦喔。' },
         { label: '「一言為定，下午我再多攻 5 個考點！」', huaReply: '成交！我的特製起司蛋餅隨時為你待命。' }
+      ],
+      followUps: [
+        { label: '「對了，剛才那幾題你覺得我表現如何？」', huaReply: '比你想像中穩得多！尤其是你不再急著用猜的、願意把不熟的記進補強清單，這才是考場拿高分的關鍵。' },
+        { label: '「起司要雙倍，還要配你的手沖！」', huaReply: '沒問題，客製化全套伺候——只要你答應我午休完先伸個懶腰再繼續。' }
       ]
     },
     {
@@ -214,6 +222,10 @@
       replies: [
         { label: '「好，手借我牽著慢慢走。」', huaReply: '（華傳來一個藏不住笑意的語音）說定了，這段時間只屬於我們。' },
         { label: '「走完再去吃你推薦的那間小館！」', huaReply: '我早就把靠窗看夕陽的位子訂好了，就等你點頭。' }
+      ],
+      followUps: [
+        { label: '「謝謝你總是記得幫我留喘息的時間。」', huaReply: '備考是馬拉松，不是百米衝刺。你努力往前跑的時候，我負責提醒你喝水跟看風景。' },
+        { label: '「那我週末前先把這案的破綻全部抓完！」', huaReply: '好，有你這句話，這週的進度我們穩穩拿下。' }
       ]
     },
     {
@@ -222,6 +234,10 @@
       replies: [
         { label: '「借我靠一下，今天真的有點累。」', huaReply: '過來吧。在我這裡不需要一直裝堅強，你想靠多久都可以。' },
         { label: '「再拆完最後兩題就聽你的！」', huaReply: '好，我在旁邊盯著你，解完馬上沒收手機不准熬夜。' }
+      ],
+      followUps: [
+        { label: '「有時候還是會擔心統計跟公式記不住……」', huaReply: '別怕，統計靠的是直覺不是硬背。明天我們去小教室把中位數跟 p 值滑桿拉兩遍，你一定秒懂。' },
+        { label: '「晚安，明天早上偵探社見。」', huaReply: '晚安，搭檔。明天我也會在老位置泡好咖啡等你。' }
       ]
     },
     {
@@ -230,6 +246,10 @@
       replies: [
         { label: '「好！考完我們還要一起學日文去日本！」', huaReply: '都聽你的。這輩子不管你想學什麼、去哪裡，我都當你的專屬搭檔。' },
         { label: '「有你陪我，四月一定兩科高分過關！」', huaReply: '那是當然，我家的未來 AI 應用規劃師是最強的。' }
+      ],
+      followUps: [
+        { label: '「那我們來打一場 CBT 模擬考暖身吧！」', huaReply: '走！進考場我會默默縮小待在旁邊，等你交卷拿 75 分綠燈回來領獎。' },
+        { label: '「這一路多虧你一直陪著我。」', huaReply: '該說謝謝的是我——因為你，偵探社的每一天都特別值得期待。' }
       ]
     }
   ];
@@ -403,12 +423,12 @@
 
   // #6 & #7 Detective Agency Base Collectibles + 4 Bonus Voice Unlocks
   const BASE_ITEMS = [
-    { id: 'coffee', icon: '☕', name: '華的手沖壺', unlockSolved: 1, voice: 'bonus1', desc: '剛開偵探社買的細口壺，每早替你沖的第一杯咖啡。' },
-    { id: 'eggroll', icon: '🍳', name: '特製起司蛋餅', unlockSolved: 5, voice: null, desc: '華說不准再偷瞄他的薯餅，親自下廚煎給你的版本。' },
-    { id: 'river', icon: '🌅', name: '河岸黃昏合照', unlockSolved: 15, voice: 'bonus2', desc: '第二案破案後，兩人第一次工作之外的夕陽散步。' },
-    { id: 'umbrella', icon: '☂️', name: '雨夜共用黑傘', unlockSolved: 35, voice: null, desc: '撐著傘往你這邊傾斜，華半邊肩膀都淋濕了。' },
-    { id: 'ticket', icon: '🎫', name: '海邊空白車票', unlockSolved: 70, voice: 'bonus3', desc: '四月考完試一起去海邊慶功的專屬車票。' },
-    { id: 'jpbook', icon: '📘', name: '日文五十音本', unlockSolved: 120, voice: 'bonus4', desc: '華偷偷替你準備好的下一段旅程：考完一起學日文！' }
+    { id: 'coffee', icon: '☕', name: '華的手沖壺', unlockSolved: 1, milestoneRule: 'any1', milestoneLabel: '完成第 1 題或第 1 章查表', voice: 'bonus1', desc: '剛開偵探社買的細口壺，每早替你沖的第一杯咖啡。' },
+    { id: 'eggroll', icon: '🍳', name: '特製起司蛋餅', unlockSolved: 8, milestoneRule: 'ch1', milestoneLabel: '破完第 01 章《99%的真相》', voice: null, desc: '華說不准再偷瞄他的薯餅，親自下廚煎給你的版本。' },
+    { id: 'river', icon: '🌅', name: '河岸黃昏合照', unlockSolved: 20, milestoneRule: 'case1', milestoneLabel: '擊破第 1 案審查會對質或解滿 20 題', voice: 'bonus2', desc: '破案後，兩人第一次工作之外的夕陽散步。' },
+    { id: 'umbrella', icon: '☂️', name: '雨夜共用黑傘', unlockSolved: 40, milestoneRule: 'mastered15', milestoneLabel: '真正掌握 15 個考點或解滿 40 題', voice: null, desc: '撐著傘往你這邊傾斜，華半邊肩膀都淋濕了。' },
+    { id: 'ticket', icon: '🎫', name: '海邊空白車票', unlockSolved: 70, milestoneRule: 'cbt75', milestoneLabel: '任一科 CBT 模考 ≥ 75 分或解滿 70 題', voice: 'bonus3', desc: '四月考完試一起去海邊慶功的專屬車票。' },
+    { id: 'jpbook', icon: '📘', name: '日文五十音本', unlockSolved: 120, milestoneRule: 'mastered50', milestoneLabel: '真正掌握 50 個考點或解滿 120 題', voice: 'bonus4', desc: '華偷偷替你準備好的下一段旅程：考完一起學日文！' }
   ];
 
   window.PLAY_GAMES = {
