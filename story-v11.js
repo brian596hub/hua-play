@@ -303,6 +303,8 @@
       swipeGroup: 'ALL',
       statsOutlierVal: 900,
       statsPVal: 3,
+      ch2MonthlyVol: 1800,
+      ch3RolloutMode: 'direct',
       cbtHistory: []
     };
   }
@@ -1277,12 +1279,64 @@
     return false;
   }
 
+  function buildCh2TcoSimHTML(monthlyVol) {
+    const vol = Math.max(500, Math.min(6000, Number(monthlyVol) || 1800));
+    const fixed = 60000; // 每月固定雲端＋維運 6 萬
+    const unitNet = 20;  // 每件淨節省 20 元
+    const monthlyNet = vol * unitNet - fixed;
+    const breakEven = fixed / unitNet; // 3,000 件
+    const status = monthlyNet < 0
+      ? `⚠️ 每月申請量僅 ${vol.toLocaleString()} 件（低於損益兩平 ${breakEven.toLocaleString()} 件），每月反而淨虧 ${Math.abs(monthlyNet).toLocaleString()} 元！`
+      : monthlyNet === 0
+        ? `⚖️ 剛好達到損益兩平點（${breakEven.toLocaleString()} 件／月），不賺不賠！`
+        : `✅ 超過損益兩平點（${breakEven.toLocaleString()} 件／月），每月淨賺 ${monthlyNet.toLocaleString()} 元！`;
+    return `
+      <div class="ch1-sim-kpis">
+        <span>每月固定 TCO <b>60,000 元</b></span>
+        <span>每件淨節省 <b>20 元</b></span>
+        <span>損益兩平門檻 <b>${breakEven.toLocaleString()} 件／月</b></span>
+        <span>目前每月淨損益 <b>${monthlyNet >= 0 ? '+' : ''}${monthlyNet.toLocaleString()} 元</b></span>
+      </div>
+      <div class="ch1-sim-verdict">${esc(status)}</div>
+    `;
+  }
+
+  function buildCh3RolloutSimHTML(mode) {
+    const map = {
+      direct: {
+        harm: '🔴 極高（誤殺直接停發補助）',
+        audit: '🔴 無對照、無回滾開關',
+        verdict: '❌ 審查會必遭否決：高影響公共服務不可直接全量自動放行，一旦偏誤將立即傷害弱勢市民！'
+      },
+      shadow: {
+        harm: '🟢 零風險（不影響真實撥款）',
+        audit: '🟢 同步收集真實流量誤差與分群指標',
+        verdict: '✅ 最佳首階段方案：先用影子測試收集真實分布與族群錯誤率，確認達標再進入限範圍試點！'
+      },
+      canary: {
+        harm: '🟡 可控（小流量＋人工覆核＋一鍵回滾）',
+        audit: '🟢 完整稽核軌跡＋市民申訴退出通道',
+        verdict: '✅ 正式上線標準防線：影子測試通過後，搭配小流量灰度、高風險人工覆核與緊急回滾開關！'
+      }
+    };
+    const m = map[mode] || map.direct;
+    return `
+      <div class="ch1-sim-kpis">
+        <span>市民受誤傷風險 <b>${m.harm}</b></span>
+        <span>稽核與回復能力 <b>${m.audit}</b></span>
+      </div>
+      <div class="ch1-sim-verdict">${esc(m.verdict)}</div>
+    `;
+  }
+
   function pickChapterQuestion(topicId, excludeItemId) {
     if (!BANK.items.length) return null;
-    const ch1CaseItems = topicId === 'L22402' && Array.isArray(getMods().CH1_CASE_ITEMS) && getMods().CH1_CASE_ITEMS.length
-      ? getMods().CH1_CASE_ITEMS
-      : null;
-    const list = ch1CaseItems || BANK.items.filter((q) => q.topic === topicId);
+    const mods = getMods();
+    const customCaseItems = mods.CASE_ITEMS_BY_TOPIC?.[topicId]
+      || (topicId === 'L22402' ? mods.CH1_CASE_ITEMS : null);
+    const list = (Array.isArray(customCaseItems) && customCaseItems.length)
+      ? customCaseItems
+      : BANK.items.filter((q) => q.topic === topicId);
     if (!list.length) return pickNextQuestion(excludeItemId);
     const unmastered = list.filter((q) => getPointStatus(q.baseId) !== 'mastered' && !state.masteredPoints[q.baseId] && q.id !== excludeItemId);
     if (unmastered.length) return wrapQuestion(unmastered[0], false);
@@ -1641,7 +1695,42 @@
             ${showCheat ? buildVisualCheatHTML(ch.topic) : ''}
           `
         });
-        // Interactive visual simulators for Statistics Chapters 12 & 14 (#10, #15)
+        // Interactive visual simulators for Case 1 (Ch02 TCO, Ch03 Rollout) & Statistics (Ch12, Ch14)
+        if (ch.num === 2) {
+          const curVol = Math.max(500, Math.min(6000, Number(state.ch2MonthlyVol) || 1800));
+          cards.push({
+            title: '互動實驗 · 拖動每月案件量看「TCO 與損益兩平」',
+            body: `
+              ${renderVnBubble('hua', '每月固定雲端與維運 TCO 要 6 萬元，每自動審核 1 件可淨省 20 元。拖動下面滑桿看看案件量沒到 3,000 件時會發生什麼事！', true)}
+              <div class="ch1-sim-box">
+                <div class="ch1-sim-head">
+                  <label for="ch2-vol-slider"><b>每月補助申請案件量</b></label>
+                  <span class="pill" id="ch2-vol-val" style="margin:0">${curVol.toLocaleString()} 件／月</span>
+                </div>
+                <input type="range" id="ch2-vol-slider" min="500" max="6000" step="250" value="${curVol}" aria-label="調整每月補助申請案件量">
+                <div class="ch1-sim-scale"><span>500 件（虧損）</span><span>3,000 件（兩平）</span><span>6,000 件（獲利）</span></div>
+                <div id="ch2-sim-live">${buildCh2TcoSimHTML(curVol)}</div>
+              </div>
+            `
+          });
+        }
+        if (ch.num === 3) {
+          const curMode = state.ch3RolloutMode || 'direct';
+          cards.push({
+            title: '互動演練 · 切換「三種上線策略」看治理風險',
+            body: `
+              ${renderVnBubble('hua', '17:40 審查會就要拍板了！點選下面三種上線策略，親自對比「市民受誤傷風險」與「稽核回復能力」：', true)}
+              <div class="ch1-sim-box">
+                <div class="filter-row" style="margin-bottom:8px">
+                  <button type="button" class="filter-chip ${curMode === 'direct' ? 'active' : ''}" data-act="ch3-rollout:direct">🚨 直接全量上線</button>
+                  <button type="button" class="filter-chip ${curMode === 'shadow' ? 'active' : ''}" data-act="ch3-rollout:shadow">👻 影子測試（首階）</button>
+                  <button type="button" class="filter-chip ${curMode === 'canary' ? 'active' : ''}" data-act="ch3-rollout:canary">🛡️ 灰度＋人工覆核＋回滾</button>
+                </div>
+                <div id="ch3-sim-live">${buildCh3RolloutSimHTML(curMode)}</div>
+              </div>
+            `
+          });
+        }
         if (ch.num === 12) {
           const curOut = Math.max(40, Math.min(1200, Number(state.statsOutlierVal) || 900));
           cards.push({
@@ -4071,6 +4160,14 @@
       return;
     }
 
+    if (cmd === 'ch3-rollout' && a) {
+      state.ch3RolloutMode = a;
+      sfx('ok');
+      saveState();
+      renderStory();
+      return;
+    }
+
     if (cmd === 'reset-all') {
       if (confirm('要清除這台裝置上的所有試玩與連刷紀錄嗎？')) {
         state = freshState(); currentQ = null; sprintCountInSession = 0;
@@ -4095,6 +4192,16 @@
       if (valEl) valEl.textContent = (val / 100).toFixed(2);
       const liveEl = $('ch1-sim-live');
       if (liveEl) liveEl.innerHTML = buildCh1SimBodyHTML(val);
+      saveState();
+      return;
+    }
+    if (e.target && e.target.id === 'ch2-vol-slider') {
+      const val = Number(e.target.value) || 1800;
+      state.ch2MonthlyVol = val;
+      const valEl = $('ch2-vol-val');
+      if (valEl) valEl.textContent = `${val.toLocaleString()} 件／月`;
+      const liveEl = $('ch2-sim-live');
+      if (liveEl) liveEl.innerHTML = buildCh2TcoSimHTML(val);
       saveState();
       return;
     }
