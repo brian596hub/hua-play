@@ -885,11 +885,20 @@
             ? '🟢 獨立驗證通過 → 真正掌握（14 天長效複習）'
             : '🟡 獨立答對！列入「待驗證」（7 天後換題獨立驗證）')
       : '🔴 答錯！已動態降級為「需要補強」，排入錯題回馬槍';
+    const letters = ['A', 'B', 'C', 'D'];
+    const correctOrigIdx = letters.indexOf(q.correct);
+    const dispOrder = (currentQ && currentQ.item && currentQ.item.id === q.id && Array.isArray(currentQ.order) && currentQ.order.length === q.optNotes?.length)
+      ? currentQ.order
+      : (q.optNotes || []).map((_, i) => i);
     const optNotesHtml = q.optNotes && Array.isArray(q.optNotes) ? `
       <div class="opt-notes-box">
-        <b>🔍 各選項解析：</b>
-        ${q.optNotes.map((note, idx) => `<div class="opt-note-row ${idx === ['A', 'B', 'C', 'D'].indexOf(q.correct) ? 'is-ans' : ''}">${esc(note)}</div>`).join('')}
-        ${q.trap ? `<div class="opt-trap">⚠️ <b>常見陷阱：</b>${esc(q.trap)}</div>` : ''}
+        <div style="font-weight:750;margin-bottom:4px">🔍 各選項解析（對齊上方 A～D 順序）：</div>
+        ${dispOrder.map((origIdx, dispIdx) => {
+          const note = q.optNotes[origIdx];
+          if (!note) return '';
+          return `<div class="opt-note-row ${origIdx === correctOrigIdx ? 'is-ans' : ''}"><strong>${letters[dispIdx]}.</strong> ${esc(note)}</div>`;
+        }).join('')}
+        ${q.trap ? `<div class="trap-note"><strong>⚠️ 常見陷阱：</strong>${esc(q.trap)}</div>` : ''}
       </div>
     ` : '';
     return `
