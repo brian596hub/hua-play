@@ -699,12 +699,60 @@
     },
     5: {
       lines: [
-        { who: 'zhou', text: '查到了！報表之所以少了 30 戶，是因為外包寫 SQL 時用了 INNER JOIN，把還沒交易紀錄的弱勢戶整個切掉了！' },
-        { who: 'hua', text: '想找「在名單上卻沒拿到補助的人」，一定要用 LEFT JOIN 搭配 IS NULL；而且篩選總額要寫在 HAVING，不是 WHERE！' }
+        { who: 'zhou', text: '（推了推眼鏡，把資料庫查詢紀錄轉向你們）申請人主表有 1,030 戶，但銀行撥款表目前只有 1,000 筆成功紀錄——外包跑完 SQL 報表後，那 30 戶未撥款居民居然憑空消失了！' },
+        { who: 'hua', text: '搭檔，先別讓周明哲破梗。下面四段 SQL 寫法裡，請你親自點出「害 30 戶憑空蒸發」的那一行！' }
       ],
+      interactiveClue: {
+        prompt: '🔎 親自查 SQL：主表 `applicants(1030筆)` 連接撥款表 `payouts(1000筆)`。點出把 30 位未撥款居民直接切掉的寫法：',
+        cells: [
+          { id: 'c1', label: 'FROM applicants a INNER JOIN payouts p ON a.id = p.app_id', ok: true, note: '🎯 抓到真兇！INNER JOIN 只保留兩表皆有匹配的列，還沒撥款的 30 戶直接蒸發！想找漏發名單必用 `LEFT JOIN ... WHERE p.id IS NULL`！' },
+          { id: 'c2', label: 'FROM applicants a LEFT JOIN payouts p ON a.id = p.app_id', ok: false, note: 'LEFT JOIN 會完整保留左表全部 1,030 戶，未匹配處顯示 NULL，不會切掉人！再找另一格。' },
+          { id: 'c3', label: 'WHERE p.id IS NULL（搭配 LEFT JOIN）', ok: false, note: '這正是把那 30 戶「有申請卻沒撥款」精準揪出來的正確寫法！' },
+          { id: 'c4', label: 'GROUP BY a.district HAVING SUM(p.amount) > 10000', ok: false, note: '這是分組後篩選總額的正確 HAVING 語法，不是切掉 30 戶的元兇！' }
+        ]
+      },
       choices: [
-        { label: '「好！我來把 SQL JOIN 和 HAVING 徹底搞懂！」', reply: '華點頭：「這章是 iPAS 必考送分區，1 分鐘看懂圖解直接秒殺！」' },
-        { label: '「讓我先複習一下 SQL 子句順序！」', reply: '華微笑：「走，進小教室看一眼對照表就超清楚！」' }
+        { label: '「抓到了！用 LEFT JOIN ＋ IS NULL 立刻把 30 戶找回來！」', reply: '華眼神發亮：「太俐落了！進小教室實際點看看 INNER vs LEFT JOIN 怎麼變，這章是 L22 必考送分區！」' },
+        { label: '「先帶我進小教室把 JOIN、WHERE 與 HAVING 順序理清楚！」', reply: '華微笑：「沒問題，1 分鐘互動表點完保證一輩子不會搞混！」' }
+      ]
+    },
+    6: {
+      lines: [
+        { who: 'narrator', text: '深夜 23:30，偵探社工作桌。周明哲剛調出午夜轉檔機的錯誤日誌。' },
+        { who: 'zhou', text: '我們原本有「刷卡異常 2 秒內攔截」的需求，結果外包竟然排在「隔天凌晨 00:00 批次轉檔」才跑；而且讀 20GB 寬表 CSV 時直接爆記憶體當機！' },
+        { who: 'hua', text: '搭檔，從下面四個系統設定裡，點出造成「秒級風控形同虛設」的架構錯誤。' }
+      ],
+      interactiveClue: {
+        prompt: '🔎 親自查架構：檢視午夜轉檔系統設定，點出導致即時盜刷來不及攔截的關鍵錯誤：',
+        cells: [
+          { id: 'c1', label: '用每日凌晨 00:00 批次排程（Batch）扛即時風控告警', ok: true, note: '🎯 抓到架構盲點！批次排程延遲長達數小時，秒級風控告警必須改走「即時串流處理（Streaming）」，再搭配每日批次做完整財務對帳！' },
+          { id: 'c2', label: '使用 pandas `read_csv(chunksize=50000)` 分塊讀取大檔', ok: false, note: '分塊讀取（chunksize）是控制記憶體不爆掉的正確做法！' },
+          { id: 'c3', label: '把 120 欄寬表改存成 Parquet 欄式儲存格式', ok: false, note: 'Parquet 欄式儲存能只讀需要的欄位，大幅降低分析 I/O，是好做法！' },
+          { id: 'c4', label: '將 Python 函式預設參數改為 `items=None` 再初始化空串列', ok: false, note: '這是避開 Python 可變預設值地雷的正確寫法！' }
+        ]
+      },
+      choices: [
+        { label: '「即時告警走串流、財務對帳走批次，加上 Parquet 與分塊讀取！」', reply: '華點頭稱讚：「架構觀念超清楚！進小教室玩一下延遲對照模擬器，馬上把這 10 個考點收進口袋！」' },
+        { label: '「先帶我複習批次 vs 串流、Spark 偏斜與分塊讀取！」', reply: '華微笑遞上熱茶：「走，1 分鐘小教室講完就上場！」' }
+      ]
+    },
+    7: {
+      lines: [
+        { who: 'narrator', text: '河岸黃昏散步前夕，專案組突然傳來訊息：「我們把歷史日誌灌到 100 萬筆重訓模型，準確率應該要起飛了吧？」' },
+        { who: 'hua', text: '等一下，搭檔——上游的重複灌水、錯誤標籤跟 NULL 根本還沒修！點出他們犯了大數據 5V 裡的哪個致命迷思。' }
+      ],
+      interactiveClue: {
+        prompt: '🔎 親自把關：上游管線充滿重複灌水與錯標，專案組卻想直接灌 100 萬筆重訓。點出最核心的錯誤認知：',
+        cells: [
+          { id: 'c1', label: '「只要資料量（Volume）衝到 100 萬筆，模型就會自動無視錯誤標籤變準」', ok: true, note: '🎯 抓到 GIGO 迷思！真實性（Veracity）決定模型上限——大量重複與錯誤標籤只會讓模型把錯誤規律學得更牢！必先修上游管線與標籤品質再重訓！' },
+          { id: 'c2', label: '重訓前先抽查人工標註一致性並修正管線缺值', ok: false, note: '這才是正確的「先修品質再重訓」流程！' },
+          { id: 'c3', label: '預測未來資料時嚴格採用時間滾動切分（Walk-forward）', ok: false, note: '依時間順序切分訓練與測試集能防止未來洩漏，是正確做法！' },
+          { id: 'c4', label: '在固定獨立測試集上比較學習曲線與分群表現', ok: false, note: '用固定獨立測試集評估擴充資料是否真有效益，非常嚴謹！' }
+        ]
+      },
+      choices: [
+        { label: '「垃圾進、垃圾出！先修上游品質與真實性再談重訓！」', reply: '華笑著牽起你的手：「第 2 案最後一章了！進小教室對齊 7 個大數據品質考點，破完我們就去河岸吹風！」' },
+        { label: '「先帶我把大數據 5V、學習曲線與時序切分看熟！」', reply: '華溫柔點頭：「好，看完這 7 個考點，第二案就完美收官！」' }
       ]
     },
     8: {

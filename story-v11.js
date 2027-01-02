@@ -54,15 +54,20 @@
   }
 
   function ensureLabsLoaded() {
-    if (window.PLAY_MODULES) return Promise.resolve();
+    if (window.PLAY_MODULES && window.PLAY_CASE2) return Promise.resolve();
     if (labsPromise) return labsPromise;
     if (typeof document.createElement !== 'function' || !document.head) return Promise.resolve();
-    labsPromise = new Promise((resolve) => {
+    const loadScript = (src) => new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = './play-labs.js';
+      s.src = src;
       s.onload = () => resolve();
       s.onerror = () => resolve();
       document.head.appendChild(s);
+    });
+    labsPromise = loadScript('./play-labs.js').then(() => loadScript('./play-case2.js')).then(() => {
+      if (window.PLAY_MODULES && window.PLAY_MODULES.CASE_ITEMS_BY_TOPIC && window.PLAY_CASE2) {
+        Object.assign(window.PLAY_MODULES.CASE_ITEMS_BY_TOPIC, window.PLAY_CASE2);
+      }
     });
     return labsPromise;
   }
@@ -1748,6 +1753,76 @@
             `
           });
         }
+        if (ch.num === 4) {
+          const cur4 = Number(state.chSimModes?.[4] || 0);
+          cards.push({
+            title: '互動實驗 · 親眼看「NULL 錯填 0」如何扭曲平均',
+            body: `
+              ${renderVnBubble('hua', '切換下面三種缺失值處理方式，親眼看看平均值怎麼從 10.00 掉到 7.50！', true)}
+              <div class="ch1-sim-box">
+                <div class="filter-row" style="margin-bottom:8px">
+                  <button type="button" class="filter-chip ${cur4 === 0 ? 'active' : ''}" data-act="ch-sim:4:0">保留 NULL（正確）</button>
+                  <button type="button" class="filter-chip ${cur4 === 1 ? 'active' : ''}" data-act="ch-sim:4:1">錯填成 0（扭曲）</button>
+                  <button type="button" class="filter-chip ${cur4 === 2 ? 'active' : ''}" data-act="ch-sim:4:2">中位數填補</button>
+                </div>
+                <div id="ch4-sim-live">${getMods().renderLabOutput('null', cur4)}</div>
+              </div>
+            `
+          });
+        }
+        if (ch.num === 5) {
+          const cur5 = Number(state.chSimModes?.[5] || 0);
+          cards.push({
+            title: '互動實驗 · 切換 SQL「INNER vs LEFT JOIN」抓出消失客戶',
+            body: `
+              ${renderVnBubble('hua', '直接點下面三顆按鈕，親眼看客戶丙怎麼在 INNER JOIN 憑空消失、又怎麼被 LEFT JOIN + IS NULL 救回來！', true)}
+              <div class="ch1-sim-box">
+                <div class="filter-row" style="margin-bottom:8px">
+                  <button type="button" class="filter-chip ${cur5 === 0 ? 'active' : ''}" data-act="ch-sim:5:0">INNER JOIN</button>
+                  <button type="button" class="filter-chip ${cur5 === 1 ? 'active' : ''}" data-act="ch-sim:5:1">LEFT JOIN</button>
+                  <button type="button" class="filter-chip ${cur5 === 2 ? 'active' : ''}" data-act="ch-sim:5:2">LEFT JOIN + IS NULL</button>
+                </div>
+                <div id="ch5-sim-live">${getMods().renderLabOutput('join', cur5)}</div>
+              </div>
+            `
+          });
+        }
+        if (ch.num === 6) {
+          const cur6 = Number(state.chSimModes?.[6] || 0);
+          cards.push({
+            title: '互動實驗 · 比較「每日批次 vs 即時串流」告警延遲',
+            body: `
+              ${renderVnBubble('hua', '點選下面三種排程模式，親眼看同一筆上午 10:00 的異常刷卡，等候處理時間怎麼從 14 小時縮短到 2 秒！', true)}
+              <div class="ch1-sim-box">
+                <div class="filter-row" style="margin-bottom:8px">
+                  <button type="button" class="filter-chip ${cur6 === 0 ? 'active' : ''}" data-act="ch-sim:6:0">每日批次</button>
+                  <button type="button" class="filter-chip ${cur6 === 1 ? 'active' : ''}" data-act="ch-sim:6:1">每小時批次</button>
+                  <button type="button" class="filter-chip ${cur6 === 2 ? 'active' : ''}" data-act="ch-sim:6:2">即時串流（2秒）</button>
+                </div>
+                <div id="ch6-sim-live">${getMods().renderLabOutput('stream', cur6)}</div>
+              </div>
+            `
+          });
+        }
+        if (ch.num === 7) {
+          const cur7 = state.chSimModes?.[7] || 'dirty';
+          const gigoHtml = cur7 === 'clean'
+            ? `<div class="ch1-sim-kpis"><span>訓練量 <b>20 萬筆（去重校準）</b></span><span>標籤錯誤率 <b>< 1%</b></span><span>獨立測試 AUC <b>0.91</b></span></div><div class="ch1-sim-verdict">✅ 真實性（Veracity）過關！雖然筆數較少，但去重並修正錯誤標籤後，測試集表現大幅勝出！</div>`
+            : `<div class="ch1-sim-kpis"><span>訓練量 <b>100 萬筆（含灌水重複）</b></span><span>標籤錯誤率 <b>28%</b></span><span>獨立測試 AUC <b>0.64</b></span></div><div class="ch1-sim-verdict">⚠️ 垃圾進、垃圾出（GIGO）！盲目衝高資料量（Volume）卻不修上游重複與錯標，反而讓模型把錯誤規律學得更牢！</div>`;
+          cards.push({
+            title: '互動實驗 · 比較「100 萬筆髒資料 vs 20 萬筆乾淨資料」',
+            body: `
+              ${renderVnBubble('hua', '切換下面兩組重訓方案，看看為什麼「資料量 5 倍大」的模型在獨立測試集反而慘敗！', true)}
+              <div class="ch1-sim-box">
+                <div class="filter-row" style="margin-bottom:8px">
+                  <button type="button" class="filter-chip ${cur7 === 'dirty' ? 'active' : ''}" data-act="ch-sim:7:dirty">🗑️ 100 萬筆未清洗灌水重訓</button>
+                  <button type="button" class="filter-chip ${cur7 === 'clean' ? 'active' : ''}" data-act="ch-sim:7:clean">✨ 20 萬筆去重校準後重訓</button>
+                </div>
+                <div id="ch7-sim-live">${gigoHtml}</div>
+              </div>
+            `
+          });
+        }
         if (ch.num === 12) {
           const curOut = Math.max(40, Math.min(1200, Number(state.statsOutlierVal) || 900));
           cards.push({
@@ -3099,7 +3174,7 @@
     if (id.includes('complex') || id.includes('py') || q.code || /同時|綜合|兼顧|跨/.test(ask)) {
       return { label: '跨考點整合', cls: 'diff-4' };
     }
-    if (id.startsWith('ch1-case') || id.startsWith('ch2-case') || id.startsWith('ch3-case') || id.startsWith('ver-') || ask.length >= 55 || /現場|案例|情境|若.*則|假設|報表|模型/.test(ask)) {
+    if (/^ch\d+-case/.test(id) || id.startsWith('ver-') || ask.length >= 55 || /現場|案例|情境|若.*則|假設|報表|模型/.test(ask)) {
       return { label: '情境分析', cls: 'diff-3' };
     }
     if (/[0-9%÷×=]|比較|差別|為何|應該|優先|最適合/.test(ask)) {
@@ -4209,6 +4284,15 @@
 
     if (cmd === 'ch3-rollout' && a) {
       state.ch3RolloutMode = a;
+      sfx('ok');
+      saveState();
+      renderStory();
+      return;
+    }
+
+    if (cmd === 'ch-sim' && a && b !== undefined) {
+      if (!state.chSimModes) state.chSimModes = {};
+      state.chSimModes[Number(a)] = /^\d+$/.test(b) ? Number(b) : b;
       sfx('ok');
       saveState();
       renderStory();
