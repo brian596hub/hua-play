@@ -327,13 +327,66 @@
       statsPVal: 3,
       ch2MonthlyVol: 1800,
       ch3RolloutMode: 'direct',
-      cbtHistory: []
+      cbtHistory: [],
+      haptics: true,
+      focusMode: false
     };
   }
 
   const CBT_STORAGE_KEY = 'hua_detective_cbt_v1';
   let storageSaveError = null;
   let lastActivityAt = Date.now();
+
+  // #10 Haptic feedback helper (Fold8 / mobile vibrate)
+  function haptic(pattern) {
+    try {
+      if (state && state.haptics === false) return;
+      if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(pattern || [15]);
+    } catch (_) {}
+  }
+
+  // #7 5-Minute Pomodoro Sprint timer
+  let pomodoroEndAt = 0;
+  let pomodoroTimerId = null;
+  let pomodoroDoneBanner = false;
+
+  function formatPomodoroLeft() {
+    if (!pomodoroEndAt) return '';
+    const sec = Math.max(0, Math.ceil((pomodoroEndAt - Date.now()) / 1000));
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function stopPomodoro() {
+    if (pomodoroTimerId) {
+      clearInterval(pomodoroTimerId);
+      pomodoroTimerId = null;
+    }
+    pomodoroEndAt = 0;
+  }
+
+  function startPomodoro(seconds = 300) {
+    stopPomodoro();
+    pomodoroDoneBanner = false;
+    pomodoroEndAt = Date.now() + seconds * 1000;
+    haptic([15, 25, 15]);
+    pomodoroTimerId = setInterval(() => {
+      const left = pomodoroEndAt - Date.now();
+      const topEl = $('top-chapter');
+      if (left <= 0) {
+        stopPomodoro();
+        pomodoroDoneBanner = true;
+        haptic([25, 40, 25, 40, 60]);
+        sfx('streak');
+        renderStory();
+        return;
+      }
+      if (topEl) {
+        topEl.innerHTML = `<span class="pomo-pill">🍅 ${formatPomodoroLeft()}</span>`;
+      }
+    }, 1000);
+  }
 
   function loadState() {
     try {
@@ -723,18 +776,35 @@
     const cbtAnswered = hasUnfinishedCbt ? Object.keys(cbtSession.answers || {}).length : 0;
     const cbtRemainSec = hasUnfinishedCbt ? Math.max(0, (cbtSession.durationSec || 5400) - Math.floor((Date.now() - cbtSession.startedAt) / 1000)) : 0;
 
-    // Dynamic recommendation considering exam countdown, due reviews, weak points, and mastery (#29)
+    const todayCount = state.dailyLog[todayKey()] || 0;
+    const activeCh = (getMods().CHAPTERS_22 || []).find((c) => c.num === (state.activeChapterNum || 1));
+    const activeChLabel = activeCh ? `第 ${String(activeCh.num).padStart(2, '0')} 章《${activeCh.title}》` : `第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章`;
+
+    // #10 Detective Rank XP tiers
+    const rank = mastered >= 150
+      ? { icon: '🏆', name: '首席數據偵探', lv: 4, min: 150, max: sum.total || 202 }
+      : mastered >= 75
+        ? { icon: '🔎', name: '資深鑑識官', lv: 3, min: 75, max: 150 }
+        : mastered >= 25
+          ? { icon: '🧭', name: '現場調查員', lv: 2, min: 25, max: 75 }
+          : { icon: '🌱', name: '實習偵探', lv: 1, min: 0, max: 25 };
+    const rankSpan = Math.max(1, rank.max - rank.min);
+    const rankPct = Math.min(100, Math.round(((mastered - rank.min) / rankSpan) * 100));
+
+    // #1 Single Hero CTA (dynamic recommendation)
     const smartNext = hasUnfinishedCbt
-      ? { act: 'cbt-resume', title: `續考未完成的 CBT 模擬考（${cbtAnswered}/${cbtSession.items.length} 題 · 剩 ${formatCbtClock(cbtRemainSec)}）`, sub: '考試進度與計時已自動保存，點此立即回到考場' }
+      ? { act: 'cbt-resume', tag: '⏱ 進行中模考', title: `續考 CBT 模擬考（${cbtAnswered}/${cbtSession.items.length} 題 · 剩 ${formatCbtClock(cbtRemainSec)}）`, sub: '進度與計時已自動保存，點此立即回到考場' }
       : dueCount > 0
-        ? { act: 'go-sprint:DUE:5', title: `優先：${dueCount} 個考點到期 7 天獨立驗證`, sub: '趁記憶淡化前獨立換題重測，一舉升級為「🟢 真正掌握」' }
+        ? { act: 'go-sprint:DUE:5', tag: '↺ 7 天獨立驗證', title: `複習 ${dueCount} 個到期考點 → 升等真正掌握`, sub: '趁記憶淡化前獨立換題重測，直接鎖定綠燈' }
         : wrongCount > 0
-          ? { act: 'go-sprint:WEAK:5', title: `優先：先補起 ${wrongCount} 個「🔴 需要補強」考點`, sub: `離破案倒數 ${remainDays} 天，先把猜題與錯題補牢最划算` }
+          ? { act: 'go-sprint:WEAK:5', tag: '🔴 優先補強', title: `消滅 ${wrongCount} 個待補強考點（5 題快補）`, sub: '把猜題與錯題轉成實力，考前投報率最高' }
           : remainDays <= 30 && mastered >= 120
-            ? { act: 'go-cbt', title: `考前衝刺（倒數 ${remainDays} 天）：打一場 CBT 50 題模擬考`, sub: '目標 L21＋L22 雙科皆 ≥ 75 分安全綠燈' }
-            : { act: 'go-case1', title: `推薦：繼續第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章調查（剩 ${Math.max(0, sum.total - learnedTotal)} 個未學考點）`, sub: `離破案還有 ${remainDays} 天，每天 10 分鐘照 5 階段路線穩穩推進` };
+            ? { act: 'go-cbt', tag: '🏆 考前衝刺', title: `開打 CBT 50 題模擬考（目標雙科 ≥ 75）`, sub: `離破案倒數 ${remainDays} 天，檢驗考前準備度` }
+            : { act: 'go-case1', tag: state.stealth ? '◈ 主線實戰' : '◈ 繼續破案', title: `${state.stealth ? '繼續' : '繼續破案：'}${activeChLabel}`, sub: `先學觀念再搜證 · 已掌握 ${mastered}/${sum.total} 考點${!state.stealth && nextMilestone ? ` · 再 ${remainToNext} 題解鎖劇情` : ''}` };
 
     const unreadMs = MILESTONES.filter((m) => state.totalSolved >= m.at && !state.unlockedMilestones[m.at]);
+    const sealDotsHtml = [1, 2, 3, 4, 5].map((n) => `<span class="seal-dot ${todayCount >= n ? 'lit' : ''}" aria-hidden="true">${todayCount >= n ? '★' : ''}</span>`).join('');
+
     return {
       picId: currentGalleryItem().id,
       videoKey: 'arrival',
@@ -751,54 +821,61 @@
             </div>
           </div>
         ` : ''}
-        <div class="countdown-strip">
-          <span>⏳ <b>離破案還有 ${remainDays} 天</b>（目標：${esc(state.examDate || '2027-04-17')} iPAS L21＋L22）</span>
-          <button type="button" class="mini-pill" data-act="open-hua-tab:backup">調整考期</button>
+        <div class="countdown-strip compact">
+          <span>⏳ <b>離破案 ${remainDays} 天</b> · ${esc(state.examDate || '2027-04-17')}</span>
+          <button type="button" class="mini-pill" data-act="open-hua-tab:backup">改日期</button>
         </div>
         ${!state.stealth && unreadMs.length ? `
           <div class="backup-banner" style="border-color:var(--gold);background:var(--gold-soft)">
-            <span>✨ 你已解鎖 <b>${unreadMs.length} 段</b>華的專屬劇情（最新：《${esc(unreadMs[0].title)}》）</span>
-            <button type="button" class="primary" data-act="replay-ms:${unreadMs[0].at}">立即觀看 →</button>
+            <span>✨ 解鎖 <b>${unreadMs.length} 段</b>華的劇情（《${esc(unreadMs[0].title)}》）</span>
+            <button type="button" class="primary" data-act="replay-ms:${unreadMs[0].at}">觀看 →</button>
           </div>
         ` : ''}
         ${needBackupBanner ? `
           <div class="backup-banner">
-            <span>◇ 已累計 <b>${state.totalSolved} 題</b>，建議下載備份檔</span>
+            <span>◇ 已累計 <b>${state.totalSolved} 題</b>，建議備份</span>
             <div style="display:flex;gap:5px">
-              <button type="button" class="primary" data-act="download-json">下載 .json</button>
+              <button type="button" class="primary" data-act="download-json">下載</button>
               <button type="button" data-act="dismiss-backup">稍後</button>
             </div>
           </div>
         ` : ''}
-        <h1 class="scene-title" style="margin-top:4px">${state.stealth ? 'L21＋L22 備考中樞' : '今天，和華一起推進破案'}</h1>
 
-        <button type="button" class="smart-next-card" data-act="${smartNext.act}">
-          <span class="smart-next-tag">🎯 今日最划算下一步</span>
-          <b>${esc(smartNext.title)} →</b>
+        <button type="button" class="hero-single-cta" data-act="${smartNext.act}">
+          <span class="smart-next-tag">${smartNext.tag}</span>
+          <b>▶ ${esc(smartNext.title)}</b>
           <small>${esc(smartNext.sub)}</small>
         </button>
 
-        <div class="hero-actions">
-          <button type="button" class="hero-btn primary" data-act="go-case1">
-            <b>◈ ${state.stealth ? `繼續第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章實戰（真正掌握 ${mastered}/${sum.total}）` : `故事模式：第 ${String(state.activeChapterNum || 1).padStart(2, '0')} 章（邊破案邊學 202 考點）`}</b>
-            <small>6 大案件 × 22 個調查章節 · 先學觀念再搜證破案</small>
+        <div class="hero-quick-pair">
+          <button type="button" class="quick-pair-btn pomo" data-act="start-pomodoro">
+            <b>🍅 5 分鐘專注衝刺</b>
+            <small>倒數計時 · 零干擾刷題</small>
           </button>
-          <button type="button" class="hero-btn" data-act="go-sprint:ALL:0">
-            <b>▶ ${state.stealth ? '開始無縫連刷（688 題）' : '開始和華無縫連刷（自由刷題／間隔驗證）'}</b>
-            <small>202 考點 · ${BANK.totalItems} 道變式題${!state.stealth && nextMilestone ? ` · 再 ${remainToNext} 題解鎖《${esc(nextMilestone.title)}》` : ''}</small>
+          <button type="button" class="quick-pair-btn" data-act="${smartNext.act === 'go-case1' ? 'go-sprint:ALL:0' : 'go-case1'}">
+            <b>${smartNext.act === 'go-case1' ? '⚡ 自由無縫連刷' : `◈ ${activeChLabel}`}</b>
+            <small>${smartNext.act === 'go-case1' ? `${BANK.totalItems} 題變式 · 隨刷隨停` : '回到故事案件繼續破案'}</small>
           </button>
         </div>
 
-        <div class="card" style="padding:11px 13px">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-            <b>📊 統一 5 級掌握度（${mastered}/${sum.total} 真正掌握 · ${pct}%）</b>
-            <small style="color:var(--muted)">實戰 ${state.totalSolved} 題 · 連勝 ${state.streak}</small>
+        <div class="card rank-xp-card">
+          <div class="rank-xp-top">
+            <div>
+              <span class="rank-badge">${rank.icon} ${rank.name} <b>Lv.${rank.lv}</b></span>
+              ${state.streak >= 2 ? `<span class="combo-pill">🔥 ${state.streak} 連勝</span>` : ''}
+            </div>
+            <small style="color:var(--muted)">掌握 <b>${mastered}</b>/${sum.total} (${pct}%)</small>
           </div>
-          <div class="mastery-5-pills">
-            <span class="m5-pill g">🟢 真正掌握 ${sum.mastered}</span>
-            <span class="m5-pill y">🟡 待驗證 ${sum.pending}</span>
-            <span class="m5-pill b">🔵 學習中 ${sum.learning}</span>
-            <span class="m5-pill r">🔴 需補強 ${sum.weak}</span>
+          <div class="xp-bar-track"><div class="xp-bar-fill" style="width:${rankPct}%"></div></div>
+          <div class="daily-seal-row ${todayCount >= 5 ? 'done' : ''}">
+            <span class="daily-seal-label">${todayCount >= 5 ? '🏅 今日 5 題專注印章已蓋滿！' : `今日專注印章（${todayCount}/5 題）`}</span>
+            <div class="daily-seal-dots">${sealDotsHtml}</div>
+          </div>
+          <div class="mastery-5-pills" style="margin-top:8px">
+            <span class="m5-pill g">🟢 掌握 ${sum.mastered}</span>
+            <span class="m5-pill y">🟡 待驗 ${sum.pending}</span>
+            <span class="m5-pill b">🔵 學中 ${sum.learning}</span>
+            <span class="m5-pill r">🔴 需補 ${sum.weak}</span>
             <span class="m5-pill n">⚪ 未學 ${sum.unseen}</span>
           </div>
         </div>
@@ -922,16 +999,19 @@
     const dispOrder = (currentQ && currentQ.item && currentQ.item.id === q.id && Array.isArray(currentQ.order) && currentQ.order.length === q.optNotes?.length)
       ? currentQ.order
       : (q.optNotes || []).map((_, i) => i);
+    const shouldAutoOpenNotes = !isRight || isGuess;
     const optNotesHtml = q.optNotes && Array.isArray(q.optNotes) ? `
-      <div class="opt-notes-box">
-        <div style="font-weight:750;margin-bottom:4px">🔍 各選項解析（對齊上方 A～D 順序）：</div>
-        ${dispOrder.map((origIdx, dispIdx) => {
-          const note = q.optNotes[origIdx];
-          if (!note) return '';
-          return `<div class="opt-note-row ${origIdx === correctOrigIdx ? 'is-ans' : ''}"><strong>${letters[dispIdx]}.</strong> ${esc(note)}</div>`;
-        }).join('')}
-        ${q.trap ? `<div class="trap-note"><strong>⚠️ 常見陷阱：</strong>${esc(q.trap)}</div>` : ''}
-      </div>
+      <details class="opt-notes-collapse"${shouldAutoOpenNotes ? ' open' : ''}>
+        <summary>🔍 ${shouldAutoOpenNotes ? 'A～D 四選項解析與常見陷阱（已展開）' : '展開 A～D 四選項解析與常見陷阱'}</summary>
+        <div class="opt-notes-box">
+          ${dispOrder.map((origIdx, dispIdx) => {
+            const note = q.optNotes[origIdx];
+            if (!note) return '';
+            return `<div class="opt-note-row ${origIdx === correctOrigIdx ? 'is-ans' : ''}"><strong>${letters[dispIdx]}.</strong> ${esc(note)}</div>`;
+          }).join('')}
+          ${q.trap ? `<div class="trap-note"><strong>⚠️ 常見陷阱：</strong>${esc(q.trap)}</div>` : ''}
+        </div>
+      </details>
     ` : '';
     return `
       <div class="feedback ${isRight ? '' : 'warn'}">
@@ -1133,10 +1213,33 @@
       speaker: currentQ.picked === null ? '華 · 並肩查案中' : currentQ.correct ? '華 · 心動誇獎' : '華 · 陪你拆題',
       caption: currentQ.huaMsg,
       html: `
+        ${pomodoroDoneBanner ? `
+          <div class="backup-banner" style="border-color:var(--gold);background:var(--gold-soft)">
+            <span>🎉 <b>專注 5 分鐘完成！</b>太強了，休息一下或再衝一波？</span>
+            <div style="display:flex;gap:5px">
+              <button type="button" class="primary" data-act="start-pomodoro">🍅 再 5 分鐘</button>
+              <button type="button" data-act="dismiss-pomodoro">收起</button>
+            </div>
+          </div>
+        ` : ''}
         <div class="sprint-bar">
-          <span><b>${esc(q.topic)}</b>${state.sessionGoal ? ` · 回合 <b>${state.sessionDone}/${state.sessionGoal}</b>` : ''} · 連勝 <b>${state.streak}</b>${!state.stealth && toNext ? ` · 差 ${toNext} 題劇情` : ''}</span>
-          <button type="button" class="scope-toggle" data-act="toggle-filter-bar">範圍：${esc(filterLabel(state.districtFilter))} ${state.showFilterBar ? '▴' : '▾'}</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span><b>${esc(q.topic)}</b>${state.sessionGoal ? ` · ${state.sessionDone}/${state.sessionGoal}` : ''}${!state.stealth && toNext ? ` · 差 ${toNext} 題劇情` : ''}</span>
+            ${state.streak >= 2 ? `<span class="combo-pill">🔥 ${state.streak} 連擊</span>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:4px">
+            <button type="button" class="mini-pill ${state.focusMode ? 'teal-on' : ''}" data-act="toggle-focus" title="隱藏上下導覽，專注作答">🎯 ${state.focusMode ? '退出專注' : '專注'}</button>
+            <button type="button" class="scope-toggle" data-act="toggle-filter-bar">${esc(filterLabel(state.districtFilter))} ${state.showFilterBar ? '▴' : '▾'}</button>
+          </div>
         </div>
+        ${!state.focusMode ? `
+          <div class="practice-quick-chips" aria-label="練功模式快切">
+            <button type="button" class="mini-pill" data-act="go-labs">⚗ 實驗室</button>
+            <button type="button" class="mini-pill" data-act="go-cbt">⏱ CBT 模考</button>
+            <button type="button" class="mini-pill" data-act="go-mini">🎮 小遊戲</button>
+            ${pomodoroEndAt ? `<button type="button" class="mini-pill on" data-act="stop-pomodoro">🍅 結束計時</button>` : `<button type="button" class="mini-pill" data-act="start-pomodoro">🍅 5 分鐘</button>`}
+          </div>
+        ` : ''}
         ${state.showFilterBar ? `
           <div class="filter-row" aria-label="切換學習範圍">
             ${filters.map((f) => `<button type="button" class="filter-chip ${state.districtFilter === f.id ? 'active' : ''}" data-act="set-filter:${f.id}">${esc(f.label)}</button>`).join('')}
@@ -1146,11 +1249,16 @@
           <div class="q-tools-row">
             <span class="q-point-tag">${prefix}${esc(q.name)}</span>
             <div class="q-mini-btns">
-              <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first" title="先看觀念再亮出選項">🎓 邊學邊練</button>
-              <button type="button" class="mini-pill" data-act="open-skills">⚡ 支援</button>
               ${q.lesson ? `<button type="button" id="btn-hint-toggle" class="mini-pill ${currentQ.hintOpen ? 'teal-on' : ''}" data-act="toggle-hint">💡 提示</button>` : ''}
-              <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？用猜的</button>
-              <button type="button" id="btn-star-toggle" class="mini-pill ${isStarred ? 'on' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★' : '☆'}</button>
+              <details class="q-tools-menu">
+                <summary class="mini-pill">🧰 輔助</summary>
+                <div class="q-tools-popover">
+                  <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first">🎓 邊學邊練${state.learnFirst ? '：開' : '：關'}</button>
+                  <button type="button" class="mini-pill" data-act="open-skills">⚡ 夥伴支援</button>
+                  <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？標記用猜的</button>
+                  <button type="button" id="btn-star-toggle" class="mini-pill ${isStarred ? 'on' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★ 已收藏' : '☆ 收藏考點'}</button>
+                </div>
+              </details>
             </div>
           </div>
           <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
@@ -1386,16 +1494,34 @@
     const activeCaseId = isWall ? 'wall' : (state.activeCase || curCh.caseId);
 
     const caseSwitcherHtml = `
-      <div class="filter-row" aria-label="切換六大案件">
+      <div class="case-dossier-grid" aria-label="切換六大案件卷宗">
         ${casesMeta.map((cm) => {
           const chs = chapters.filter((x) => x.caseId === cm.id);
           let cDone = 0, cTotal = 0;
           chs.forEach((x) => { const p = chapterTopicProgress(x.topic); cDone += p.done; cTotal += p.total; });
           const allDone = cTotal > 0 && cDone >= cTotal;
-          const badge = allDone ? '✓ ' : cDone > 0 ? `(${cDone}) ` : '';
-          return `<button type="button" class="filter-chip ${activeCaseId === cm.id ? 'active' : ''}" data-act="pick-case:${cm.id}">${badge}第${cm.num}案</button>`;
+          const pct = cTotal ? Math.round((cDone / cTotal) * 100) : 0;
+          const stamp = allDone ? '✅ 已破案' : cDone > 0 ? '🔴 調查中' : '○ 待調查';
+          const stampCls = allDone ? 'done' : cDone > 0 ? 'active' : 'todo';
+          const hookText = cm.hook || cm.summary || cm.subtitle || cm.title;
+          return `
+            <button type="button" class="case-dossier-card ${activeCaseId === cm.id ? 'selected' : ''}" data-act="pick-case:${cm.id}">
+              <div class="dossier-head">
+                <span class="dossier-num">CASE 0${cm.num}</span>
+                <span class="dossier-stamp ${stampCls}">${stamp}</span>
+              </div>
+              <div class="dossier-title">${esc(cm.title || `第 ${cm.num} 案`)}</div>
+              <div class="dossier-hook">${esc(hookText)}</div>
+              <div class="dossier-bar"><i style="width:${pct}%"></i></div>
+              <div class="dossier-meta">${cDone}/${cTotal} 線索（${pct}%）</div>
+            </button>
+          `;
         }).join('')}
-        <button type="button" class="filter-chip ${isWall ? 'active' : ''}" data-act="pick-case:wall">🗂 回顧牆</button>
+        <button type="button" class="case-dossier-card wall-card ${isWall ? 'selected' : ''}" data-act="pick-case:wall">
+          <div class="dossier-head"><span class="dossier-num">BASE</span><span class="dossier-stamp active">🗂 紅線牆</span></div>
+          <div class="dossier-title">證據紅線牆 & 偵探社基地</div>
+          <div class="dossier-hook">回顧所有破案足跡、收藏物與共同回憶</div>
+        </button>
       </div>
     `;
 
@@ -1960,18 +2086,21 @@
           ${buildChapterBreadcrumbHTML(ch, 'play')}
           <div class="evidence-meter" aria-label="本章搜證進度 ${prog.done}/${prog.total}" title="本章搜證進度 ${prog.done}/${prog.total}">${evidenceSlots}</div>
           <div class="card" style="margin-top:0">
-            ${renderVnBubble(currentQ.picked === null ? missionSpeaker : 'hua', missionText, true)}
-            <div class="q-tools-row" style="margin-top:10px">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <span class="q-point-tag">現場線索：${esc(q.name)}</span>
-                <span class="diff-badge ${diff.cls}">${diff.label}</span>
-              </div>
-              <div class="q-mini-btns">
-                <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first" title="先看觀念再亮出選項">🎓 邊學邊練</button>
-                <button type="button" class="mini-pill" data-act="open-skills">⚡ 支援</button>
+            <div class="mission-strip">
+              <span class="mission-strip-text">🔍 <b>線索 ${Math.min(prog.done + (currentQ.picked === null ? 1 : 0), prog.total)}/${prog.total}</b> · ${esc(q.name)} <span class="diff-badge ${diff.cls}">${diff.label}</span></span>
+              <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
+                ${state.streak >= 2 ? `<span class="combo-pill">🔥 ${state.streak}</span>` : ''}
+                <button type="button" class="mini-pill ${state.focusMode ? 'teal-on' : ''}" data-act="toggle-focus" title="隱藏上下導覽，專注作答">🎯 ${state.focusMode ? '退出' : '專注'}</button>
                 ${q.lesson ? `<button type="button" id="btn-hint-toggle" class="mini-pill ${currentQ.hintOpen ? 'teal-on' : ''}" data-act="toggle-hint">💡 提示</button>` : ''}
-                <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？用猜的</button>
-                <button type="button" id="btn-star-toggle" class="mini-pill ${isStarred ? 'on' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★' : '☆'}</button>
+                <details class="q-tools-menu">
+                  <summary class="mini-pill">🧰 輔助</summary>
+                  <div class="q-tools-popover">
+                    <button type="button" class="mini-pill ${state.learnFirst ? 'teal-on' : ''}" data-act="toggle-learn-first">🎓 邊學邊練${state.learnFirst ? '：開' : '：關'}</button>
+                    <button type="button" class="mini-pill" data-act="open-skills">⚡ 夥伴支援</button>
+                    <button type="button" id="btn-guess-toggle" class="mini-pill ${currentQ.confidence === 'guess' ? 'teal-on' : ''}" data-act="toggle-guess">？標記用猜的</button>
+                    <button type="button" id="btn-star-toggle" class="mini-pill ${isStarred ? 'on' : ''}" data-act="toggle-fav:${esc(q.baseId)}">${isStarred ? '★ 已收藏' : '☆ 收藏考點'}</button>
+                  </div>
+                </details>
               </div>
             </div>
             <div id="hint-panel-slot">${currentQ.hintOpen && q.lesson ? `<div class="hint-panel">${state.stealth ? esc(q.lesson) : '華：「' + esc(q.lesson) + '」'}</div>` : ''}${currentQ.skillNote ? `<div class="hint-panel">${esc(currentQ.skillNote)}</div>` : ''}</div>
@@ -2418,6 +2547,7 @@
         <div class="choice-list">
           <button type="button" class="choice-btn ${state.stealth ? 'picked' : ''}" data-act="toggle-stealth">${state.stealth ? '✓ 職場隱身：開（偽裝成 iPAS 學習筆記）' : '職場隱身：關（鍵盤 Esc 一秒切換）'}</button>
           <button type="button" class="choice-btn ${state.voiceEnabled ? 'picked' : ''}" data-act="toggle-voice">${state.voiceEnabled ? '✓ 華的台灣男聲語音：開' : '華的台灣男聲語音：靜音'}</button>
+          <button type="button" class="choice-btn ${state.haptics !== false ? 'picked' : ''}" data-act="toggle-haptics">${state.haptics !== false ? '✓ 觸覺震動回饋：開（答對輕震／答錯雙震）' : '觸覺震動回饋：關'}</button>
           <button type="button" class="choice-btn ${state.dataSaver ? 'picked' : ''}" data-act="toggle-datasaver">${state.dataSaver ? '✓ 省流量模式：開（點了才播影片）' : '省流量模式：關（連勝自動播動作）'}</button>
           ${!isInstalledStandalone() ? '<button type="button" class="choice-btn" data-act="install-pwa">📲 安裝到手機桌面（全螢幕 App 模式）</button>' : ''}
         </div>
@@ -2532,10 +2662,10 @@
               <div class="stage-text" id="stage-text"></div>
             </div>
             <div class="stage-controls" id="stage-controls">
-              <button type="button" data-act="next-pic">🔄 換張</button>
-              <button type="button" id="btn-stage-play" data-act="play-once:private">▶ 動作</button>
-              <button type="button" id="btn-stage-speak" data-act="speak:hello">🔊 語音</button>
-              <button type="button" id="btn-stage-zoom" data-act="photo:">🔍 放大</button>
+              <button type="button" data-act="next-pic" title="換張照片" aria-label="換張照片">🔄</button>
+              <button type="button" id="btn-stage-play" data-act="play-once:private" title="播放動態動作" aria-label="播放動態動作">▶</button>
+              <button type="button" id="btn-stage-speak" data-act="speak:hello" title="播放華的語音" aria-label="播放華的語音">🔊</button>
+              <button type="button" id="btn-stage-zoom" data-act="photo:" title="放大檢視照片" aria-label="放大檢視照片">🔍</button>
             </div>
           </div>
         </aside>
@@ -2549,6 +2679,9 @@
   function syncChromeAndStage(view) {
     applyPreferences();
     if (IS_STANDALONE && $('live-return')) $('live-return').classList.add('hidden');
+    const isQuizFocus = !!(state.focusMode && (state.tab === 'sprint' || (state.tab === 'case1' && state.chapterPhase === 'play')));
+    document.body.classList.toggle('focus-mode', isQuizFocus);
+
     const stealthBtn = $('btn-stealth');
     if (stealthBtn) {
       stealthBtn.classList.toggle('active', !!state.stealth);
@@ -2614,19 +2747,23 @@
     if ($('btn-stage-speak') && $('btn-stage-speak').dataset) $('btn-stage-speak').dataset.act = 'speak:' + (view.voiceKey || 'hello');
     if ($('btn-stage-zoom') && $('btn-stage-zoom').dataset) $('btn-stage-zoom').dataset.act = 'photo:' + photoUrl;
 
-    $('top-chapter').textContent = state.tab === 'sprint'
-      ? `連刷 · ${totalMastered()}/${BANK.totalPoints} 考點`
-      : state.tab === 'case1'
-        ? (state.stealth ? '實作案例（6 案）' : '六大案件與回顧牆')
-        : state.tab === 'labs'
-          ? '10 個互動資料實驗室'
-          : `全貌 · ${totalMastered()}/${BANK.totalPoints} 考點`;
+    if (pomodoroEndAt) {
+      $('top-chapter').innerHTML = `<span class="pomo-pill">🍅 ${formatPomodoroLeft()}</span>`;
+    } else {
+      $('top-chapter').textContent = state.tab === 'sprint'
+        ? `練功 · ${totalMastered()}/${BANK.totalPoints} 考點`
+        : state.tab === 'case1'
+          ? (state.stealth ? '實作案例（6 案）' : '六大案件與回顧牆')
+          : state.tab === 'labs'
+            ? '互動資料實驗室'
+            : `全貌 · ${totalMastered()}/${BANK.totalPoints} 考點`;
+    }
 
+    const isPracticeTab = ['sprint', 'labs', 'cbt', 'mini', 'exam_drill'].includes(state.tab);
     $('bottom-bar').innerHTML = `
       <button type="button" class="${state.tab === 'home' ? 'active' : ''}" data-act="go-home">◇ 首頁</button>
-      <button type="button" class="${state.tab === 'sprint' ? 'active' : ''}" data-act="go-sprint">▶ 連刷</button>
-      <button type="button" class="${state.tab === 'case1' ? 'active' : ''}" data-act="go-case1">◈ ${state.stealth ? '案例' : '案件'}</button>
-      <button type="button" class="${state.tab === 'labs' ? 'active' : ''}" data-act="go-labs">⚗ 實驗室</button>
+      <button type="button" class="${state.tab === 'case1' ? 'active' : ''}" data-act="go-case1">◈ ${state.stealth ? '案例' : '破案'}</button>
+      <button type="button" class="${isPracticeTab ? 'active' : ''}" data-act="go-sprint">⚡ 練功</button>
       <button type="button" data-act="open-map">🗺 全貌</button>
     `;
   }
@@ -2658,13 +2795,33 @@
   }
 
   function renderStemHTML(text, highlight, item) {
-    const safe = esc(text);
-    if (!highlight) return safe;
-    const kws = extractStemKeywords(text, item);
-    if (!kws.length) return safe;
-    const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(${kws.map((k) => escRe(esc(k))).join('|')})`, 'gi');
-    return safe.replace(re, '<mark class="hl-kw">$1</mark>');
+    const applyHl = (str) => {
+      const safe = esc(str);
+      if (!highlight) return safe;
+      const kws = extractStemKeywords(text, item);
+      if (!kws.length) return safe;
+      const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(${kws.map((k) => escRe(esc(k))).join('|')})`, 'gi');
+      return safe.replace(re, '<mark class="hl-kw">$1</mark>');
+    };
+    const raw = String(text || '');
+    let tagHtml = '';
+    let rest = raw;
+    const tagMatch = rest.match(/^(【[^】]{1,28}】)\s*/);
+    if (tagMatch) {
+      tagHtml = `<span class="stem-scene-tag">${esc(tagMatch[1].slice(1, -1))}</span>`;
+      rest = rest.slice(tagMatch[0].length);
+    }
+    // Split final question sentence (ending with ？ or ?) when stem has multiple clauses
+    const parts = rest.split(/(?<=[。；！？!?])\s*/).filter(Boolean);
+    if (parts.length >= 2) {
+      const last = parts[parts.length - 1];
+      const lead = parts.slice(0, -1).join('');
+      if (/[？?]$/.test(last) || last.length <= 42) {
+        return `${tagHtml}<span class="stem-body">${applyHl(lead)}</span><strong class="stem-ask">${applyHl(last)}</strong>`;
+      }
+    }
+    return `${tagHtml}<span class="stem-ask-only">${applyHl(rest)}</span>`;
   }
 
   function openSkillsDrawer() {
@@ -3494,9 +3651,11 @@
 
       if (state.streak > 0 && state.streak % 3 === 0) {
         triggerVideoOnce = 'private';
+        haptic([15, 25, 20]);
         sfx('streak');
         playVoice('streak');
       } else {
+        haptic([12]);
         sfx('ok');
         playVoice(state.totalSolved % 2 === 0 ? 'right1' : 'right2');
       }
@@ -3516,6 +3675,7 @@
       delete state.masteredPoints[baseId];
       if (!state.wrongQueue.includes(baseId)) state.wrongQueue.push(baseId);
       currentQ.huaMsg = WRONG_LINES[state.totalSolved % WRONG_LINES.length];
+      haptic([28, 35, 28]);
       sfx('wrong');
       playVoice('wrong');
     }
@@ -3887,6 +4047,26 @@
     if (cmd === 'speak') { playVoice(a || 'hello'); return; }
     if (cmd === 'toggle-stealth') { state.stealth = !state.stealth; saveState(); if ($('drawer').open) openHuaDrawer(); renderStory(); return; }
     if (cmd === 'toggle-voice') { state.voiceEnabled = !state.voiceEnabled; saveState(); if ($('drawer').open) openHuaDrawer(); return; }
+    if (cmd === 'toggle-haptics') { state.haptics = state.haptics === false ? true : false; if (state.haptics) haptic([15]); saveState(); if ($('drawer').open) openHuaDrawer(); return; }
+    if (cmd === 'toggle-focus') { state.focusMode = !state.focusMode; haptic([10]); saveState(); renderStory(); return; }
+    if (cmd === 'start-pomodoro') {
+      startPomodoro(300);
+      state.tab = 'sprint';
+      state.sessionGoal = 0;
+      state.sessionDone = 0;
+      state.sessionRight = 0;
+      state.sessionFinished = false;
+      state.pendingMilestone = null;
+      state.focusMode = true;
+      saveState();
+      if (!bankLoaded) ensureBankLoaded();
+      else if (!currentQ) currentQ = pickNextQuestion(null);
+      renderStory();
+      scrollTop();
+      return;
+    }
+    if (cmd === 'stop-pomodoro') { stopPomodoro(); pomodoroDoneBanner = false; renderStory(); return; }
+    if (cmd === 'dismiss-pomodoro') { pomodoroDoneBanner = false; renderStory(); return; }
     if (cmd === 'toggle-datasaver') { state.dataSaver = !state.dataSaver; saveState(); openHuaDrawer(); return; }
     if (cmd === 'set-theme') { state.theme = a; saveState(); applyPreferences(); openHuaDrawer(); return; }
     if (cmd === 'set-font') { state.fontSize = a; saveState(); applyPreferences(); openHuaDrawer(); return; }
